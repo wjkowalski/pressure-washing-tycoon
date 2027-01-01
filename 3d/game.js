@@ -1,7 +1,7 @@
-import {floorBand} from './campaign.js?v=8b9416b';
-import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=8b9416b';
-import {landmark} from './locations.js?v=8b9416b';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=8b9416b';
+import {floorBand} from './campaign.js?v=a54a180';
+import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=a54a180';
+import {landmark} from './locations.js?v=a54a180';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=a54a180';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -792,6 +792,14 @@ function repaint(now){
  pavement.putImageData(paint,0,0);surfaceTex.needsUpdate=true;workChanged=drying;oldHighlight=highlight;
 }
 let lastHit=null;
+const foamReach=3;
+function treatedAt(x,y){
+ if(x<0||x>=width||y<0||y>=height)return false;
+ return large?sections.treatedAt(x,y):!!foam[y*width+x];
+}
+function treatedTarget(point){
+ return treatedAt(Math.floor((point.x-xmin)*ppm),Math.floor((point.z-zmin)*ppm));
+}
 function wash(hit,dt,now,brush=0){
  const foamPass=!brush&&soaping;
  const a=!brush&&lastHit&&lastHit.distanceTo(hit)<.52?lastHit:hit,b=hit;
@@ -814,8 +822,13 @@ function wash(hit,dt,now,brush=0){
   if(f<=0)continue;
   if((id===10||site.bands.length>1)&&Math.abs(floorAt(xmin+(x+.5)/ppm,zmin+(y+.5)/ppm)-hit.y)>.06)continue;
   const range=brush?0:Math.hypot(x-bx,y-bz,high?0:flight.lift*ppm)/ppm;
-  if(range>=1.5)continue;
-  const pressure=clamp((1.5-range)/(1.5-reach)),max=range<=reach?1:.78*pressure;
+  if(range>foamReach)continue;
+  // Test each pixel, so a wide fan can rinse a treated strip without
+  // extending the reach of plain water on the dirt beside it.
+  const assisted=foamPass||(range>reach&&treatedAt(x,y));
+  if(!assisted&&range>=1.5)continue;
+  const pressure=assisted?1-.5*clamp((range-reach)/(foamReach-reach)):clamp((1.5-range)/(1.5-reach));
+  const max=assisted||range<=reach?1:.78*pressure;
   const energy=dt*force*clamp(f*2)*pressure/frames;
   if(large){
    const step=sections.cleanAt(x,y,energy,max,now,foamPass?f:0);
@@ -1497,7 +1510,7 @@ function toggleDetergent(){
  if(!gear.detergent||scraping||finished||filling)return;
  setLock(false);lastHit=null;focus=true;soaping=!soaping;
  equipmentUI();
- say(soaping?'Spray foam, then press T and rinse with water':'Water · Rinse the foam away',1.6);
+ say(soaping?'Foam up to 3 m away · T to switch to water':'Rinse treated spots from up to 3 m away',1.6);
 }
 $('soap').onclick=toggleDetergent;
 function cycleNozzle(){
@@ -2032,7 +2045,8 @@ function update(dt,time){
  move(dt);
  const input=mp||locked||keys.has('Space');
  const hit=contact(),onWalk=hit?.target,dist=hit?.range??Infinity;
- const close=dist<=(scraping?.5:fullReach()),inRange=dist<1.5;
+ const inRange=dist<=foamReach;
+ const close=scraping?dist<=.5:dist<=fullReach()||(onWalk&&inRange&&(soaping||treatedTarget(hit.work||hit.point)));
  const spray=input&&!filling&&!scraping&&(connected||tank>0)&&(!soaping||ledger.foamLeft>0)&&!!hit;
  let lifted=0,notice='';
  if(input&&!filling){

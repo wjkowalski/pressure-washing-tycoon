@@ -295,6 +295,10 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
  function addFoam(s){
   s.foam=s.foamMask.value=mask(new Uint8Array(res*res),res);
  }
+ function treatedAt(x,z){
+  const tile=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
+  return !!tile?.foam?.image.data[x%res+(z%res)*res];
+ }
  function cleanAt(x,z,energy,limit,now,foamFalloff){
   const s=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
   if(!s)return 0;
@@ -362,5 +366,5 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    changed.add(s);
   }
  }
- return {mesh,cleanAt,show,overview,reset,snapshot,restore};
+ return {mesh,treatedAt,cleanAt,show,overview,reset,snapshot,restore};
 }
