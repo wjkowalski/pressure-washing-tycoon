@@ -1,7 +1,7 @@
-import {floorBand} from './campaign.js?v=3d2509b';
-import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=3d2509b';
-import {landmark} from './locations.js?v=3d2509b';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=3d2509b';
+import {floorBand} from './campaign.js?v=260be14';
+import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=260be14';
+import {landmark} from './locations.js?v=260be14';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=260be14';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -859,6 +859,7 @@ function fitted(parent,geometry,c,x,y,z){
 const brass=new T.MeshStandardMaterial({color:0xc79039,metalness:.5,roughness:.32});
 const iron=new T.MeshStandardMaterial({color:0x93a7a9,metalness:.45,roughness:.25});
 let pressureSleeve,selector,foamCannon;
+const nozzleTip=[];
 function buildTools(){
  const rubber=0x222a2c,amber=0xf7b638;
  function tube(at,end,r,color,r2=r,n=28){
@@ -873,9 +874,7 @@ function buildTools(){
  tube(.38,.412,.021,brass,.021,6);
  tube(.402,.451,.018,0x252b2c);
  for(let i=0;i<4;i++)tube(.405+i*.011,.409+i*.011,.019,rubber);
- tube(.45,.47,.017,brass,.012);
- tube(.468,.481,.012,amber,.014);
- tube(.48,.484,.010,black);
+ nozzleTip.push(tube(.45,.47,.017,brass,.012),tube(.468,.481,.012,amber,.014),tube(.48,.484,.010,black));
  pressureSleeve=tube(.212,.336,.033,iron,.023,12);
  selector=tube(.416,.452,.025,new T.MeshStandardMaterial({color:amber,roughness:.47}),.023,12);
  // Clip-on foaming head with a translucent-looking mint reservoir.
@@ -902,7 +901,7 @@ const mist=new T.Points(mistGeo,new T.ShaderMaterial({
  transparent:true,depthWrite:false,blending:T.AdditiveBlending
 }));
 mist.frustumCulled=false;scene.add(mist);
-const jets=new T.BufferGeometry(),lines=new Float32Array(84*6);
+const jets=new T.BufferGeometry(),lines=new Float32Array(240*6);
 jets.setAttribute('position',new T.BufferAttribute(lines,3).setUsage(T.DynamicDrawUsage));
 const stream=new T.LineSegments(jets,new T.LineBasicMaterial({color:0xbce9ff,transparent:true,opacity:.40,depthWrite:false,blending:T.AdditiveBlending}));
 stream.frustumCulled=false;scene.add(stream);
@@ -934,11 +933,12 @@ const frothJet=new T.Points(frothGeo,new T.ShaderMaterial({
 frothJet.frustumCulled=false;frothJet.visible=false;scene.add(frothJet);
 function toolPose(distance,spray,time){
  gun.visible=!scraping;scraper.visible=scraping;
- const aspect=clamp(cam.aspect,.65,1.35);
- hand.position.set(.155*aspect+(spray?.0012*Math.sin(time*52):0),-.141,-.235);
+ const aspect=clamp(cam.aspect,.65,1.35)/cam.zoom;
+ hand.scale.setScalar(1/Math.sqrt(cam.zoom));
+ hand.position.set(.155*aspect+(spray?.0012*Math.sin(time*52):0),-.141/cam.zoom,-.235);
  hand.quaternion.setFromUnitVectors(v(0,0,-1),v(0,0,-Math.max(.9,distance)).sub(hand.position).normalize());
  if(scraping){
-  hand.position.set(.124,-.12,-.28);
+  hand.position.set(.124/cam.zoom,-.12/cam.zoom,-.28);
   hand.rotation.set(.15,.27,.32);
  }
 }
@@ -961,12 +961,17 @@ function sprayFX(hit,dt,time){
   }
   frothGeo.attributes.position.needsUpdate=true;
  }
- for(let i=0;i<84;i++){
+ // Keep the edges of upgraded sprays visible all the way to the surface.
+ const rays=Math.min(240,84+Math.round(110*Math.max(0,width-.15)));
+ jets.setDrawRange(0,2*rays);
+ for(let i=0;i<rays;i++){
   if(soaping&&(i>=16||!walker?.root.visible||walker.wet))break;
-  const t=rand()**1.8,e=Math.min(1,t+.09+rand()*.45);
+  const rim=i>=rays-24;
+  const t=rand()**1.8,e=rim?1:Math.min(1,t+.09+rand()*.45);
   // Sample the actual spray cone as well as the centreline, including a wide fan.
   const fringe=dt>0&&i<16&&walker?.root.visible&&!walker.wet;
-  const a=fringe?i*PI/4:rand()*PI*2,r=fringe ? (i<8 ? .86 : .36) : rand()**1.15;
+  const a=fringe?i*PI/4:rim?(i+rand()*.4)*PI/12:rand()*PI*2;
+  const r=fringe?(i<8?.86:.36):rim?.94+rand()*.06:Math.sqrt(rand());
   const flow=axis.clone().addScaledVector(side,Math.cos(a)*r*width).addScaledVector(up,Math.sin(a)*r*depth);
   if(fringe){
    fringeRay.far=flow.length();
@@ -1183,6 +1188,7 @@ function balances(){
  $('prestige').textContent=points(ledger.prestige);
 }
 function readLedger(){
+ flushFoam();
  try{
   const record=JSON.parse(localStorage.getItem(bookKey));
   if(Number.isSafeInteger(record?.cash)&&Number.isSafeInteger(record?.prestige))ledger=record;
@@ -1219,6 +1225,100 @@ function showReceipt(){
 $('invoice').onclick=invoice;
 
 
+// Named snapshots are separate from the automatic 3D business ledger.
+// IndexedDB can keep the original dirt and foam arrays without rounding them.
+const saves=$('saves'),pendingKey='pwt.3d.resume',saveList=$('savedList'),saveName=$('saveName');
+function slot(action,name,data){
+ return new Promise((resolve,reject)=>{
+  const open=indexedDB.open('pwt.3d.saves',1);
+  open.onupgradeneeded=()=>open.result.createObjectStore('games');
+  open.onerror=()=>reject(open.error);
+  open.onsuccess=()=>{
+   const db=open.result;
+   const tx=db.transaction('games',action==='put'?'readwrite':'readonly');
+   const games=tx.objectStore('games');
+   const req=action==='put'?games.put(data,name):action==='get'?games.get(name):games.getAllKeys();
+   tx.oncomplete=()=>{db.close();resolve(req.result)};
+   tx.onabort=()=>{db.close();reject(tx.error)};
+  };
+ });
+}
+function snapshot(){
+ return {id,ledger,player,flight,mode,connected,tank,filling,soaping,scraping,down,previousLook,
+  zoom:cam.zoom,receipt,done,gum:gums.map(p=>p.visible),amount,foam,tiles:sections?.snapshot()};
+}
+async function listSaves(current){
+ const names=await slot('list');
+ saveList.replaceChildren(...names.map(n=>new Option(n,n)));
+ if(!names.length)saveList.add(new Option('No saved games',''));
+ else if(current)saveList.value=current;
+ saveList.disabled=$('loadNow').disabled=!names.length;
+}
+async function openSaves(){
+ if(!started||saves.open)return;
+ clearInput();
+ if(document.pointerLockElement===play)document.exitPointerLock();
+ $('saveMessage').textContent='';saveName.value='';
+ $('saveNow').disabled=$('loadNow').disabled=true;
+ saves.showModal();saveName.focus();
+ try{await listSaves();$('saveNow').disabled=false}
+ catch{$('saveMessage').textContent='Game storage is unavailable in this browser.'}
+}
+for(const button of document.querySelectorAll('[data-saves]'))button.onclick=openSaves;
+$('closeSaves').onclick=()=>saves.close();
+saves.onclose=()=>{if(!board.open&&!modal.open)play.focus({preventScroll:true})};
+saveList.onchange=()=>{saveName.value=saveList.value};
+$('saveForm').onsubmit=async e=>{
+ e.preventDefault();
+ const name=saveName.value.trim();
+ if(!name){$('saveMessage').textContent='Enter a game name.';return}
+ if([...saveList.options].some(o=>o.value===name)&&!window.confirm('Replace “'+name+'” with this game?'))return;
+ $('saveNow').disabled=true;$('loadNow').disabled=true;
+ try{
+  $('saveMessage').textContent='Saving…';
+  await slot('put',name,snapshot());
+  await listSaves(name);
+  $('saveMessage').textContent='Saved “'+name+'” · '+site.name;
+ }catch{$('saveMessage').textContent='Could not save. Check available browser storage.'}
+ finally{$('saveNow').disabled=false;$('loadNow').disabled=saveList.disabled}
+};
+$('loadNow').onclick=async()=>{
+ const name=saveList.value;if(!name)return;
+ try{
+  $('saveMessage').textContent='Loading…';
+  const record=await slot('get',name);
+  if(!jobs[record.id-1])throw Error();
+  // Job geometry is built at startup. Keep the slot name out of the URL.
+  sessionStorage.setItem(pendingKey,name);
+  location.assign(targetURL(jobs[record.id-1]));
+ }catch{$('saveMessage').textContent='Could not load this game. Your current job is unchanged.'}
+};
+async function pendingGame(){
+ let name;
+ try{
+  name=sessionStorage.getItem(pendingKey);
+  if(!name)return;
+  sessionStorage.removeItem(pendingKey);
+  const game=await slot('get',name);
+  if(game?.id===id&&game.amount.length===count)return game;
+ }catch{}
+ if(name)window.alert('Could not load this game. Your current business is unchanged.');
+}
+function restoreGame(game){
+ Object.assign(player,game.player);Object.assign(flight,game.flight);
+ ({mode,connected,tank,filling,soaping,previousLook,receipt,done}=game);
+ cam.zoom=game.zoom;cam.updateProjectionMatrix();
+ amount.set(game.amount);if(foam)foam.set(game.foam);
+ sections?.restore(game.tiles);
+ gums.forEach((g,i)=>g.visible=game.gum[i]);
+ if(game.down){player.pitch=previousLook;view()}
+ if(game.scraping)swapTool();
+ focus=true;workChanged=true;
+ saveLedger();fuelUI();equipmentUI();
+ if(receipt){finished=true;update(0,performance.now()/1000);renderJob();showDialog(true)}
+ else say('Game loaded');
+}
+
 // Same prices and nozzle profiles as the campaign. Purchases are part of the
 // current 3D account, while the hose connection and trigger are per visit.
 const shop=$('shop');
@@ -1235,11 +1335,19 @@ const patterns=[
 const gear={sprayer:0,nozzle:0,hose:0,detergent:0,pack:0};
 let mode=0,locked=false,connected=false,soaping=false;
 const power=()=>1+.5*gear.sprayer;
-const widthScale=()=>1+.4*Math.max(0,gear.nozzle-1);
-const nozzleWidth=()=>Math.min(.85,.15*widthScale()*patterns[mode].width*(soaping?1.5:1));
+const widthScale=()=>1+.4*gear.nozzle;
+function nozzleWidth(){
+ const w=.15*widthScale()*patterns[mode].width;
+ // Keep even the widest foam fan inside the 1.5 m working distance.
+ return soaping?w+Math.min(.5*w,.2):w;
+}
 const nozzleDepth=()=>.15*widthScale()*patterns[mode].depth*(soaping?1.5:1);
 const streamPower=()=>patterns[mode].force*power()*(connected?1:.8);
 const fullReach=()=>.5*Math.min(1,streamPower());
+const bottle=60,refillCents=2500;
+let foamDirty=false;
+function flushFoam(){if(foamDirty)saveLedger()}
+function foamPercent(){return Math.min(100,Math.ceil(ledger.foamLeft/bottle*100))+'%'}
 function loadGear(){
  for(const item in costs){
   const level=ledger.gear?.[item];
@@ -1248,15 +1356,20 @@ function loadGear(){
  ledger.completed=[...new Set((Array.isArray(ledger.completed)?ledger.completed:[]).filter(i=>Number.isInteger(i)&&jobs[i-1]))];
  if(!gear.nozzle)mode=0;
  if(!gear.hose)connected=false;
+ // Accounts that already owned the foamer start with one full bottle.
+ ledger.foamLeft=gear.detergent?clamp(ledger.foamLeft??bottle,0,bottle):0;
  if(!gear.detergent)soaping=false;
 }
 function saveLedger(){
  ledger.gear={...gear};
- try{localStorage.setItem(bookKey,JSON.stringify(ledger));stored=true}catch{stored=false}
+ try{localStorage.setItem(bookKey,JSON.stringify(ledger));foamDirty=false;stored=true}catch{stored=false}
  balances();
 }
 function packLocked(){return !gear.pack&&ledger.completed.length<70}
-function offer(item){return (costs[item][gear[item]]||0)*100}
+function offer(item){
+ if(item==='detergent'&&gear.detergent)return Math.ceil((bottle-ledger.foamLeft)*refillCents/bottle);
+ return (costs[item][gear[item]]||0)*100;
+}
 function displayShop(message=''){
  $('storeCash').textContent=money(ledger.cash);
  for(const item in costs){
@@ -1265,6 +1378,10 @@ function displayShop(message=''){
   button.disabled=!price||price>ledger.cash||(item==='pack'&&packLocked());
   button.classList.toggle('owned',!price);
   button.textContent=price?(level?'Upgrade · ':'Buy · ')+money(price):costs[item].length===1?'Owned':'Max level';
+  if(item==='detergent'&&level){
+   $('detergentLevel').textContent=foamPercent()+' left';
+   button.textContent=price?'Refill · '+money(price):'Full';
+  }
   button.setAttribute('aria-label',button.closest('article').querySelector('h3').textContent+' · '+button.textContent);
  }
  $('packInfo').textContent=packLocked()?ledger.completed.length+' of 70 different paid jobs completed.':gear.pack===3?'65 seconds of flight. Press F to fly.':'Press F to fly for '+[20,40,65][gear.pack]+' seconds. Glide down safely when fuel runs out.';
@@ -1272,7 +1389,7 @@ function displayShop(message=''){
  const boost=(value,step)=>'×'+value.toFixed(1)+' → ×'+(value+step).toFixed(1);
  $('sprayerInfo').textContent=!gear.sprayer?'50% more cleaning power. Level 2 adds spray lock.':
   offer('sprayer')?'Power '+boost(power(),.5)+(gear.sprayer===1?'. Unlock spray lock with L.':'. Spray lock available.'):'Power ×'+power()+' with spray lock.';
- $('nozzleInfo').textContent=!gear.nozzle?'Press N to switch between round, focused jet and wide fan.':
+ $('nozzleInfo').textContent=!gear.nozzle?'40% wider spray. Press N for round, focused jet or wide fan.':
   offer('nozzle')?'Spray width '+boost(widthScale(),.4)+'. N changes the shape.':'Maximum spray width. N changes the shape.';
  $('hoseInfo').textContent=connected?'Connected at full pressure for this job.':'Unlimited water at full pressure. Press R to connect at each job.';
  $('shopMessage').textContent=!stored?'Browser storage unavailable. Purchases are disabled.':message||'Equipment stays with you between jobs.';
@@ -1294,14 +1411,17 @@ function buy(item){
  if((item==='pack'&&packLocked())||before!==gear[item]||!price||price>ledger.cash||!stored){
   equipmentUI();displayShop('Balance and equipment refreshed.');return;
  }
- const oldCapacity=capacity();ledger.cash-=price;gear[item]++;
+ const oldCapacity=capacity(),oldFoam=ledger.foamLeft;
+ ledger.cash-=price;
+ if(item==='detergent'){gear.detergent=1;ledger.foamLeft=bottle}
+ else gear[item]++;
  saveLedger();
  if(!stored){
-  ledger.cash+=price;gear[item]--;ledger.gear={...gear};balances();
+  ledger.cash+=price;gear[item]=before;ledger.foamLeft=oldFoam;ledger.gear={...gear};balances();
  }
  flight.fuel+=capacity()-oldCapacity;fuelUI();equipmentUI();updateAvailability();
  displayShop(item==='pack'?'Jet pack fitted. Press F to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
-  item==='detergent'?'Detergent fitted. Use T on concrete with oil or tyre marks.':
+  item==='detergent'?'Full bottle · T for foam on oil or rubber stains.':
   item==='nozzle'?'Nozzle fitted. Press N to change the spray.':
   gear.sprayer===2?'Sprayer upgraded. Press L to lock the spray.':'Power sprayer fitted.');
 }
@@ -1318,7 +1438,13 @@ function waterUI(){
  $('refill').disabled=connected||filling||(!gear.hose&&tank>=12);
  $('refill').firstElementChild.textContent=connected?'Connected':gear.hose?'Connect hose':'Refill tank';
  $('kind').textContent=connected?'Hose':filling?'Refilling':'Backpack';
- $('lock').disabled=filling||scraping||(!connected&&!tank);
+ $('lock').disabled=filling||scraping||(!connected&&!tank)||(soaping&&!ledger.foamLeft);
+ $('foamGauge').hidden=!gear.detergent;
+ if(gear.detergent){
+  $('foamRemaining').textContent=foamPercent();
+  $('foamMeter').style.transform='scaleX('+(ledger.foamLeft/bottle)+')';
+  $('foamGauge').classList.toggle('low',ledger.foamLeft<=6);
+ }
 }
 function setLock(value){
  locked=value;
@@ -1349,6 +1475,9 @@ function equipmentUI(){
  $('lock').hidden=gear.sprayer<2;
  pressureSleeve.visible=!!gear.sprayer;
  selector.visible=!!gear.nozzle;
+ const bore=1+.13*gear.nozzle;
+ for(const piece of nozzleTip)piece.scale.set(bore,1,bore);
+ selector.scale.set(bore,1,bore);
  selector.material.color.setHex(patterns[mode].color);
  toolLabel();waterUI();lastView='';
 }
@@ -1364,7 +1493,7 @@ function cycleNozzle(){
  mode=(mode+1)%patterns.length;lastHit=null;focus=true;equipmentUI();
 }
 function toggleLock(){
- if(gear.sprayer<2||finished||scraping||filling||(!connected&&!tank))return;
+ if(gear.sprayer<2||finished||$('lock').disabled)return;
  setLock(!locked);focus=true;
  if(locked)soundInit();
 }
@@ -1621,6 +1750,7 @@ function reset(){
  updateJob();
 }
 function clearInput(){
+ flushFoam();
  if(locked)setLock(false);
  keys.clear();mp=highlight=turning=false;drag=null;lastHit=null;usingWater=false;frothJet.visible=stream.visible=false;sound(false,0,0);
 }
@@ -1628,7 +1758,7 @@ function showDialog(complete){
  clearInput();
  if(document.pointerLockElement===play)document.exitPointerLock();
  const modal=$('modal');
- $('receipt').hidden=$('receiptStore').hidden=!complete;
+ $('receipt').hidden=$('receiptStore').hidden=$('receiptSaves').hidden=!complete;
  if(complete)showReceipt();
  else{
   modal.querySelector('h2').textContent='Restart this job?';
@@ -1656,8 +1786,15 @@ document.addEventListener('pointerlockchange',()=>{
 function fallback(){say('Drag with the right mouse button to look around.',3)}
 document.addEventListener('pointerlockerror',fallback);
 play.oncontextmenu=e=>e.preventDefault();
+play.addEventListener('wheel',e=>{
+ if(!started||finished||board.open||modal.open||shop.open||saves.open||!e.deltaY)return;
+ e.preventDefault();
+ const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?play.clientHeight:1);
+ cam.zoom=clamp(cam.zoom*Math.exp(-clamp(pixels,-180,180)*.002),.5,2.5);
+ cam.updateProjectionMatrix();focus=true;lastView='';
+},{passive:false});
 play.onpointerdown=e=>{
- if(!started||finished||board.open||modal.open||shop.open)return;
+ if(!started||finished||board.open||modal.open||shop.open||saves.open)return;
  play.focus({preventScroll:true});soundInit();focus=true;
  if(e.button===2||e.pointerType==='touch'){
   turning=true;drag=[e.clientX,e.clientY];play.setPointerCapture(e.pointerId);
@@ -1674,7 +1811,7 @@ document.addEventListener('pointermove',e=>{
 function release(e){if(e.button===0||e.type==='pointercancel')mp=false;turning=false;drag=null}
 document.addEventListener('pointerup',release);document.addEventListener('mouseup',release);document.addEventListener('pointercancel',release);
 document.addEventListener('keydown',e=>{
- if(!started||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(!started||saves.open||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.code==='KeyB'&&(!modal.open||finished)){
   e.preventDefault();if(!e.repeat){if(shop.open)shop.close();else openShop()}return;
  }
@@ -1696,6 +1833,7 @@ document.addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyH')highlight=false});
 addEventListener('blur',clearInput);
+addEventListener('pagehide',clearInput);
 document.addEventListener('visibilitychange',clearInput);
 function contact(){
  cam.getWorldDirection(direction);
@@ -1731,18 +1869,25 @@ function update(dt,time){
  const input=mp||locked||keys.has('Space');
  const hit=contact(),onWalk=hit?.target,dist=hit?.range??Infinity;
  const close=dist<=(scraping?.5:fullReach()),inRange=dist<1.5;
- const spray=input&&!filling&&!scraping&&(connected||tank>0)&&!!hit;
+ const spray=input&&!filling&&!scraping&&(connected||tank>0)&&(!soaping||ledger.foamLeft>0)&&!!hit;
  let lifted=0,notice='';
  if(input&&!filling){
   if(!onWalk)notice='Aim at the '+site.surface.toLowerCase()+' · Hold H to find dirt';
   else if(!close)notice='MOVE CLOSER';
  }
  if(spray){
-  const t=connected?dt:Math.min(tank,dt);
+  const t=Math.min(dt,connected?dt:tank,soaping?ledger.foamLeft:dt);
+  if(soaping&&t>0){
+   const before=ledger.foamLeft;
+   ledger.foamLeft=Math.max(0,before-t);foamDirty=true;
+   if(Math.ceil(before)!==Math.ceil(ledger.foamLeft))flushFoam();
+   if(!ledger.foamLeft&&locked)setLock(false);
+  }
   if(!connected){tank=Math.max(0,tank-t);if(!tank&&locked)setLock(false)}
   if(hit.person&&t>0)splash();
   if(onWalk&&inRange)lifted=wash(hit.work||hit.point,t,time);
  }
+ if(!spray||!soaping)flushFoam();
  if(!spray||!onWalk||!inRange)lastHit=null;
  if(input&&scraping&&onWalk&&close&&scrape(hit.point))say('Gum removed',.65);
  if(filling){
@@ -1760,6 +1905,7 @@ function update(dt,time){
  waterUI();
  $('center').hidden=!focus||highlight;
  if(filling)notice='Refilling backpack…';
+ else if(soaping&&!ledger.foamLeft)notice='Detergent empty · B to refill · T for water';
  else if(!connected&&!tank&&!scraping)notice=gear.hose?'Backpack empty · R to connect hose':'Backpack empty · R to refill';
  else if(!focus)notice=high?'F to fly · W / S to climb or descend · V to face the surface':'Walk with W A S D  ·  V to look down';
  else if(!notice&&time<noteUntil)notice=savedNote;
@@ -1794,7 +1940,7 @@ function renderJob(){
 let lastView='';
 function frame(ms){
  const dt=clamp((ms-previous)/1000,0,.06);previous=ms;
- if(!modal.open&&!board.open&&!shop.open&&!finished){
+ if(!modal.open&&!board.open&&!shop.open&&!saves.open&&!finished){
   const walking=stroll(dt);
   const active=walking||flight.mode!=='ground'||mp||locked||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||highlight!==oldHighlight;
   const viewKey=[player.yaw,player.pitch,play.width,play.height,scraping,focus].join(',');
@@ -1817,8 +1963,14 @@ window.addEventListener('pageshow',e=>{
 });
 async function start(){
  atlas.src='./street.webp';await atlas.decode();
- if(!checkAdmission())return;
- setupBoard();if(id===1)buildStreet();else buildLocation();stainMap();buildTools();reset();started=true;play.focus({preventScroll:true});if(location.hash==='#board')openBoard();requestAnimationFrame(frame);
+ const saved=await pendingGame();
+ if(saved){ledger=saved.ledger;loadGear()}
+ else if(!checkAdmission())return;
+ setupBoard();if(id===1)buildStreet();else buildLocation();stainMap();buildTools();reset();started=true;
+ play.focus({preventScroll:true});
+ if(saved)restoreGame(saved);
+ else if(location.hash==='#board')openBoard();
+ requestAnimationFrame(frame);
 }
 start().catch(error=>{$('status').textContent='Street could not load. Open in a browser with WebGL enabled.';console.error(error)});
 

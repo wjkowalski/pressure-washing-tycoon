@@ -344,5 +344,18 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   }
   changed.clear();
  }
- return {mesh,cleanAt,show,overview,reset};
+ // Only touched tiles have masks. Rebuild their materials on load.
+ function snapshot(){
+  const tiles=[];
+  for(const [key,s] of sections)if(s.values)tiles.push([key,s.values,s.foam?.image.data]);
+  return tiles;
+ }
+ function restore(tiles){
+  for(const [key,values,suds] of tiles){
+   const s=sections.get(key);prepare(s);s.values.set(values);
+   if(suds){s.foam.image.data.set(suds);s.foamy=true}
+   changed.add(s);
+  }
+ }
+ return {mesh,cleanAt,show,overview,reset,snapshot,restore};
 }
