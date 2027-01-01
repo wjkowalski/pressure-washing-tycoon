@@ -1,7 +1,7 @@
-import {floorBand} from './campaign.js?v=b4c9147';
-import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=b4c9147';
-import {landmark} from './locations.js?v=b4c9147';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=b4c9147';
+import {floorBand} from './campaign.js?v=7377373';
+import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=7377373';
+import {landmark} from './locations.js?v=7377373';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=7377373';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1157,7 +1157,7 @@ const eligible=job=>!!job&&!missingRequirements(job);
 function setupBoard(){
  $('title').textContent=$('siteName').textContent=site.name;
  document.title='Pressure Washing Tycoon · '+site.name;
- play.setAttribute('aria-label',site.name+(touchControls?'. Walk with the joystick. Hold and drag here to aim and spray.':'. Click to look around or use the arrow keys.'));
+ play.setAttribute('aria-label',site.name+(touchControls?'. Walk with the joystick. Drag here to look around. Hold the tool button to wash or scrape.':'. Click to look around or use the arrow keys.'));
  $('gum').textContent=site.dirt;
  $('number').textContent='Job '+padded(id)+'   /   '+site.area.toLocaleString('en-US')+' m²';
  $('surface').textContent=site.surface;
@@ -1533,6 +1533,12 @@ function setLock(value){
 }
 function toolLabel(){
  const name=patterns[mode].name;
+ if(touchControls){
+  const label=locked?'Stop':scraping?'Scrape':soaping?'Foam':'Spray';
+  trigger.dataset.mode=label;
+  trigger.querySelector('span').textContent=label;
+  trigger.setAttribute('aria-label',locked?'Stop locked spray':'Hold to '+label.toLowerCase());
+ }
  const fluid=gear.detergent&&!scraping?(soaping?'FOAM':'WATER'):'';
  $('tool').dataset.fluid=fluid;
  $('tool').textContent=scraping?'Hand scraper':(fluid?fluid+'  ·  ':'')+(mode?name:'Round nozzle')+(locked?' · Locked':'');
@@ -1563,7 +1569,7 @@ function equipmentUI(){
 }
 function toggleDetergent(){
  if(!gear.detergent||scraping||finished||filling)return;
- setLock(false);lastHit=null;focus=true;soaping=!soaping;
+ releaseTrigger();setLock(false);lastHit=null;focus=true;soaping=!soaping;
  equipmentUI();
  say(soaping?'Foam up to 3 m away · T to switch to water':'Rinse treated spots from up to 3 m away',1.6);
 }
@@ -1756,7 +1762,7 @@ function advanceFlight(dt,forward){
   flight.fuel=Math.max(0,flight.fuel-dt);
   if(forward)flight.manual=true;
   const direction=flight.manual?forward:1;
-  const rate=flight.manual&&(mp||locked||keys.has('Space'))?1.65:Math.max(3,max/14);
+  const rate=flight.manual&&usingTool()?1.65:Math.max(3,max/14);
   flight.lift=clamp(flight.lift+direction*rate*dt,0,max);
   if(!flight.fuel||(!flight.lift&&forward<0))flight.mode='fall';
  }else if(flight.mode==='fall'){
@@ -1934,7 +1940,7 @@ function aim(dx,dy){
 }
 function swapTool(){
  if(finished||filling||!gums.length)return;
- setLock(false);soaping=false;focus=true;scraping=!scraping;lastHit=null;
+ releaseTrigger();setLock(false);soaping=false;focus=true;scraping=!scraping;lastHit=null;
  $('swap').classList.toggle('on',scraping);
  $('swap').firstElementChild.textContent=scraping?'Washer':'Scraper';
  $('action').textContent=scraping?'Scrape':'Spray';
@@ -1954,11 +1960,34 @@ function clear(x,z){
 const touchControls=navigator.maxTouchPoints>0||matchMedia('(any-pointer: coarse)').matches;
 const stick=$('stick'),knob=stick.querySelector('i');
 let walkFinger=null,aimFinger=null,stickX=0,stickY=0;
+const trigger=$('trigger');
+let toolFinger=null;
+const usingTool=()=>mp||toolFinger!==null||locked||keys.has('Space');
+function releaseTrigger(e){
+ if(e&&e.pointerId!==toolFinger?.id)return;
+ toolFinger=null;trigger.classList.remove('active');
+}
+trigger.onpointerdown=e=>{
+ if(!started||finished||toolFinger||e.button!==0||filling)return;
+ e.preventDefault();focus=true;
+ if(locked){setLock(false);return}
+ trigger.setPointerCapture(e.pointerId);
+ toolFinger={id:e.pointerId,x:e.clientX,y:e.clientY};
+ trigger.classList.add('active');soundInit();
+};
+// A drag starting on the button can sweep the stream while the other thumb walks.
+trigger.onpointermove=e=>{
+ if(e.pointerId!==toolFinger?.id)return;
+ if(aimFinger===null)aim(e.clientX-toolFinger.x,e.clientY-toolFinger.y);
+ toolFinger.x=e.clientX;toolFinger.y=e.clientY;
+};
+trigger.onpointerup=trigger.onpointercancel=trigger.onlostpointercapture=releaseTrigger;
+trigger.oncontextmenu=e=>e.preventDefault();
 if(touchControls){
  document.body.classList.add('touch');
  $('walkHint').textContent='Joystick';
  $('lookHint').textContent='Drag';
- $('action').nextElementSibling.textContent='Hold';
+ $('action').nextElementSibling.textContent='Hold button';
  $('inspect').lastElementChild.textContent='Hold';
 }
 function stopWalk(){
@@ -2016,7 +2045,7 @@ function reset(){
  updateJob();
 }
 function clearInput(){
- stopWalk();aimFinger=null;
+ stopWalk();releaseTrigger();aimFinger=null;
  flushFoam();
  if(locked)setLock(false);
  keys.clear();mp=highlight=turning=false;drag=null;lastHit=null;usingWater=false;frothJet.visible=stream.visible=false;sound(false,0,0);
@@ -2069,7 +2098,7 @@ play.onpointerdown=e=>{
  play.focus({preventScroll:true});soundInit();focus=true;
  if(e.button===2||e.pointerType==='touch'){
   turning=true;drag=[e.clientX,e.clientY];play.setPointerCapture(e.pointerId);
-  if(e.pointerType!=='touch')return;
+  return;
  }else if(e.button===0&&!fp){
   try{play.requestPointerLock()?.catch(fallback)}catch{fallback()}
  }
@@ -2083,7 +2112,7 @@ document.addEventListener('pointermove',e=>{
 function release(e){
  if(aimFinger!==null){
   if(e.pointerId!==aimFinger)return;
-  aimFinger=null;mp=false;
+  aimFinger=null;turning=false;drag=null;return;
  }else if(e.pointerType==='touch')return;
  if(e.button===0||e.type==='pointercancel')mp=false;
  turning=false;drag=null;
@@ -2147,7 +2176,7 @@ function contact(){
 }
 function update(dt,time){
  move(dt);
- const input=mp||locked||keys.has('Space');
+ const input=usingTool();
  const hit=contact(),onWalk=hit?.target,dist=hit?.range??Infinity;
  const inRange=dist<=foamReach;
  const close=scraping?dist<=.5:dist<=fullReach()||(onWalk&&inRange&&(soaping||treatedTarget(hit.work||hit.point)));
@@ -2191,7 +2220,7 @@ function update(dt,time){
  if(filling)notice='Refilling backpack…';
  else if(soaping&&!ledger.foamLeft)notice='Detergent empty · B to refill · T for water';
  else if(!connected&&!tank&&!scraping)notice=gear.hose?'Backpack empty · R to connect hose':'Backpack empty · R to refill';
- else if(!focus&&touchControls)notice=high?'Tap Jet pack · Slide the joystick up or down':'Joystick to walk · Hold and drag to spray';
+ else if(!focus&&touchControls)notice=high?'Tap Jet pack · Slide the joystick up or down':'Drag to look · Hold Spray to wash';
  else if(!focus)notice=high?'F to fly · W / S to climb or descend · V to face the surface':'Walk with W A S D  ·  V to look down';
  else if(!notice&&time<noteUntil)notice=savedNote;
 
@@ -2227,7 +2256,7 @@ function frame(ms){
  const dt=clamp((ms-previous)/1000,0,.06);previous=ms;
  if(!modal.open&&!board.open&&!shop.open&&!saves.open&&!finished){
   const walking=stroll(dt);
-  const active=(bot&&!bot.paused)||walking||flight.mode!=='ground'||mp||locked||stickX||stickY||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||dirtVision()!==lastVision;
+  const active=(bot&&!bot.paused)||walking||flight.mode!=='ground'||usingTool()||stickX||stickY||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||dirtVision()!==lastVision;
   const viewKey=[player.yaw,player.pitch,play.width,play.height,scraping,focus].join(',');
   if(active||viewKey!==lastView){
    update(dt,ms/1000);renderJob();lastView=active?'':viewKey;

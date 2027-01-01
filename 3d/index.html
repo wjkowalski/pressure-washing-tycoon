@@ -118,9 +118,10 @@ aside{gap:clamp(8px,1.65vh,22px)}
 @media(max-height:620px){aside{gap:6px;padding-block:8px;font-size:12px}.group{gap:3px;padding-top:4px}#footer{gap:2px}kbd{line-height:16px}.brand svg{width:23%}.brand{line-height:.98;font-size:14px}#store,#browse,#saveGames{padding-block:2px}#price{font-size:15px}#shelf article{padding:10px}#shop{padding:16px}#shelf{margin-top:10px}}
 @media(max-width:630px){#shelf article{grid-template-columns:1fr auto;gap:9px;padding:9px}#shelf .drawing{display:none}#shelf button{min-width:0;padding:8px;font-size:12px}#shelf p{font-size:13px}#boardTop button{padding:8px}}
 #offers strong,#boardPrestige{display:block;font-size:13px;line-height:1.4;color:#9ddfba}
-#offers a.locked{cursor:not-allowed;background:#192c28;border-color:var(--edge)}
-#offers a.locked canvas{opacity:.62}
-#offers a.locked strong{color:var(--blue)}
+#offers a.locked{cursor:not-allowed;background:#242728;border-color:#434648;filter:grayscale(1);color:#adadad}
+#offers a.locked canvas{opacity:.46}
+#offers a.locked span,#offers a.locked em{color:#999}
+#offers a.locked strong{color:#ddd}
 #offers{max-height:60vh;overflow-y:auto;overscroll-behavior:contain;padding:2px}
 #offers a{min-height:78px}
 @media(max-height:686px){#shelf article{padding:8px}#shelf{gap:5px}#shopMessage{margin:8px 0}}
@@ -199,6 +200,24 @@ aside{gap:clamp(8px,1.65vh,22px)}
 @media(max-height:940px){.touch aside{gap:6px;padding-block:9px}.touch .group{gap:3px;padding-top:5px}.touch aside kbd{line-height:18px}}
 @media(max-height:804px){.touch #stick{width:clamp(96px,15vh,118px)}.touch aside{gap:4px;font-size:13px}.touch .group small{display:none}.touch aside kbd{line-height:15px}.touch #store,.touch #browse,.touch #saveGames{padding-block:3px}}
 @media(max-height:660px){.touch aside{padding-block:6px;gap:3px;font-size:12px}.touch .group{gap:2px;padding-top:3px}.touch #stick{width:92px}.touch #store,.touch #browse,.touch #saveGames{padding-block:1px}}
+#trigger{display:none}
+.touch #trigger{
+ --rim:#91dcff;display:flex;flex-direction:column;justify-content:center;gap:3px;z-index:3;
+ position:absolute;right:3%;bottom:calc(4% + 53px);width:clamp(80px,11vmin,100px);aspect-ratio:1;
+ border:3px solid var(--rim);border-radius:50%;box-shadow:0 3px 12px #0008,inset 0 0 0 4px #10231d;
+ background:#132923ed;color:var(--rim);font-weight:800;font-size:14px;touch-action:none;
+ -webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none
+}
+#trigger>*{pointer-events:none}
+#trigger svg{width:35%;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+#trigger[data-mode="Foam"]{--rim:#9bffcd}
+#trigger[data-mode="Scrape"]{--rim:var(--gold)}
+#trigger[data-mode="Stop"]{--rim:#ffb690}
+#trigger.active{background:var(--rim);color:#10231d}
+#bladeMark,#stopMark,#trigger[data-mode="Scrape"] #dropMark,#trigger[data-mode="Stop"] #dropMark{display:none}
+#trigger[data-mode="Scrape"] #bladeMark,#trigger[data-mode="Stop"] #stopMark{display:block}
+.touch #status{max-width:calc(100% - 230px)}
+@media(max-width:640px){.touch #status{max-width:88%;bottom:calc(4% + 146px)}}
 </style>
 </head>
 <body>
@@ -246,6 +265,13 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </header>
 <canvas id="overview" hidden width="488" height="348"></canvas>
 <i id="center" hidden></i>
+<button id="trigger" type="button" aria-label="Hold to spray">
+<svg viewBox="0 0 32 32" aria-hidden="true">
+<g id="dropMark"><path d="M16 2C13 8 6 14 6 20a10 10 0 0 0 20 0C26 14 19 8 16 2Z"/><path d="M10 20q.5 4 5 5"/></g>
+<path id="bladeMark" d="M5 3h22l-2 10-6 3v11a3 3 0 0 1-6 0V16l-6-3ZM6 8h20"/>
+<rect id="stopMark" x="6" y="6" width="20" height="20" rx="3"/>
+</svg><span>Spray</span>
+</button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="gum">5 pieces of gum</span></div>
 </main>
@@ -289,6 +315,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div class="line">Prestige change<b id="change"></b></div><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=b4c9147"></script>
+<script type="module" src="./game.js?v=7377373"></script>
 </body>
 </html>
