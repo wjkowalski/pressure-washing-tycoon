@@ -149,7 +149,7 @@ main.finished .card{text-align:left;max-width:96%}
 #offers .offer:disabled{cursor:default}
 #tools{flex-wrap:wrap}#tools article{min-width:196px}
 #tools button{font-size:14px}
-#milestone{display:flex;justify-content:space-between}
+#milestone{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between}
 #campaignNote{color:#bbcbc3;font-size:13px;margin:16px 0 0}
 #ledger .bar .site small{letter-spacing:.08em}
 .card div{flex-wrap:wrap}
@@ -308,6 +308,7 @@ kbd{font-family:inherit;font-size:.87em;font-weight:600;padding:3px 6px;border:1
 .bizLine{margin:16px 0;flex-wrap:wrap}
 .bizLine label,.bizLine strong{font-size:17px;font-weight:700}
 #records .bizLine p,#records #advertising p,#records #bizNote{line-height:1.4;margin:4px 0 0;color:#c3d7cd;font-size:13px}
+#records #demandInfo:not(:empty){margin:-7px 0 12px;line-height:1.45;font-size:14px}
 #records #advertising p#adStatus{color:var(--sun)}
 #records #bizNote{font-style:italic}
 #records #advertising button{color:var(--sun);background:#2b4940;min-width:120px}

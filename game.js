@@ -774,20 +774,38 @@ function market(){
  // A referral keeps a business recovering from complaints playable.
  return pool.length?pool:pending.slice(0,1);
 }
+// Repeatable price response. No reroll when the board reopens.
+function demand(){
+ const premium=rateLimit()-25;
+ const regularRate=25+Math.floor(premium*.8),campaignRate=25+Math.floor(premium*.6);
+ const pool=market(),regular=pool.slice(0,chosenRate>regularRate?1:2);
+ const capacity=chosenRate>campaignRate?1:2;
+ const referrals=leadsWon.slice(-capacity);
+ const candidates=leadsWon.length?leadsWon:pool.slice(2).filter(eligible);
+ const extras=candidates.slice(-capacity);
+ const fullRate=candidates.length>1?campaignRate:pool.length>1?regularRate:rateLimit();
+ return {pool,regular,referrals,extras,fullRate};
+}
 function leads(i){
- const choices=market().slice(2).filter(eligible);
- return choices.length>i?choices.slice(-1-i):[];
+ const {extras}=demand();
+ return extras.length>i?extras.slice(-1-i):[];
 }
 function available(){
- return [...new Set([...market().slice(0,2),...leadsWon])];
+ const {regular,referrals}=demand();
+ return [...new Set([...regular,...referrals])];
 }
 function advertising(){
- const pool=market(),next=pendingJobs().find(i=>!pool.includes(i));
+ const {pool,regular,extras,referrals,fullRate}=demand();
+ const next=pendingJobs().find(i=>!pool.includes(i));
+ $('demandInfo').textContent=pool.length?
+  regular.length+' regular '+(regular.length===1?'offer':'offers')+' · '+extras.length+' extra with ads'+
+  (chosenRate>fullRate?'. Lower to '+money(fullRate)+' / m² for full demand.':'.') : '';
  const reserve=!gear.pack&&completed.size>=93?costs.pack[0]:0;
  const active=$('board').hidden;
  $('marketInfo').textContent=pool.length+' potential '+(pool.length===1?'client':'clients')+' at your prestige.'+
   (next===undefined?'':' Reach '+jobs[next].required+' prestige for '+jobs[next].street+'.');
- $('adStatus').textContent=leadsWon.length?'New offers from '+leadsWon.map(i=>jobs[i].street).join(' and ')+'.':
+ $('adStatus').textContent=leadsWon.length?'Offers from '+referrals.map(i=>jobs[i].street).join(' and ')+'.'+
+  (referrals.length<leadsWon.length?' Lower your rate to restore the other offer.':''):
   !leads(0).length?'No extra clients available yet.':active?'Advertise between jobs.':
   cash<reserve+ads[0].price?'Save up for your next campaign.':'Extra offers last until you finish a new job.';
  for(const [i,ad] of ads.entries()){
@@ -899,6 +917,8 @@ function jobBoard(){
  clearInput();ready=false;paused=true;$('game').inert=true;
  const offers=$('offers');offers.replaceChildren();
  $('milestone').textContent=completed.size===100?'All 100 contracts complete. Revisit any job below.':'Choose your next client';
+ const {fullRate}=demand();
+ if(chosenRate>fullRate)$('milestone').append(part('span','More clients at '+money(fullRate)+' / m² or less · Change in Business'));
  $('logTitle').textContent='Contracts  ·  '+completed.size+' / 100 complete';
  $('log').open=completed.size===100;
  $('history').replaceChildren();
