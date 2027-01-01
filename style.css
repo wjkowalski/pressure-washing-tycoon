@@ -64,7 +64,8 @@ main.empty{--water:#ffb16a}
 #tube{height:5px;background:#e8ffff44;box-shadow:0 1px 6px #0005;border-radius:2px;overflow:hidden}
 #water{height:100%;background:var(--water);transform-origin:left}
 #notice{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:25px;white-space:nowrap;background:#0c1918ec;box-shadow:0 3px 12px #0003;font-size:clamp(13px,1.15vw,20px);font-weight:600;pointer-events:none}
-#notice:empty{display:none}
+#notice:empty,#rangeNote:empty,main.inspect #rangeNote{display:none}
+#rangeNote{position:absolute;pointer-events:none;bottom:5%;left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:96%;padding:9px 14px;border-radius:9px;background:#101914ed;color:var(--sun);font-size:clamp(12px,1.05vw,16px);font-weight:600}
 #jobCash{font-size:14px;letter-spacing:0;font-weight:600;margin-top:5px;display:block;color:var(--sun)}
 
 main.finished .card{text-align:left;max-width:96%}

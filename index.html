@@ -11,7 +11,7 @@
 <aside id="controls" aria-label="Controls">
  <div id="hint">
   <small>Controls</small>
-  <div>Move <kbd>W A S D</kbd></div>
+  <div>Walk <kbd>W A S D</kbd></div>
   <div>Aim <kbd>Mouse</kbd></div>
   <div><span id="useTool">Hold to spray</span><kbd>Click / Space</kbd></div>
   <div>Zoom <kbd>Scroll</kbd></div>
@@ -25,7 +25,7 @@
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8v9m0-7h4l2-2h4l2 2h2a5 5 0 0 1 5 5v1h-5v-1a1 1 0 0 0-1-1h-1l-2 2H9l-2-2H3M11 8V4m-4 0h8"/><path d="M19.5 19v2"/></svg>
 <span id="tapText">Refill</span><kbd>R</kbd></button>
 
-<button id="look" aria-keyshortcuts="V"><svg viewBox="0 0 24 24"><path d="m4 7 8 8 8-8M4 19h16"/></svg><span id="lookText">Look down</span><kbd>V</kbd></button>
+<button id="look" title="Wash directly underfoot at full strength (V)" aria-keyshortcuts="V"><svg viewBox="0 0 24 24"><path d="m4 7 8 8 8-8M4 19h16"/></svg><span id="lookText">Look down</span><kbd>V</kbd></button>
 <button id="pattern" hidden aria-keyshortcuts="N"><span id="shape"></span><kbd>N</kbd></button>
 <button hidden id="scrape" aria-keyshortcuts="E"><svg viewBox="0 0 24 24"><path d="M4 3h16l-3 9H7ZM10 12v9h4v-9M5 6h14"/></svg><span id="scrapeLabel"></span><kbd>E</kbd></button>
 <button id="trigger" aria-keyshortcuts="L" aria-pressed="false" hidden><span id="lockLabel">Lock spray</span><kbd>L</kbd></button>
@@ -45,7 +45,7 @@
  <g fill="none"><use href="#pipe" transform="translate(6 4)" stroke="#281f10" stroke-opacity=".62" stroke-width="12"/><use href="#pipe" stroke="#122820" stroke-width="11"/><use href="#pipe" stroke="#165b47" stroke-width="7"/><use href="#pipe" transform="translate(-1 -2)" stroke="#add5ad" stroke-opacity=".68" stroke-width="2"/></g>
  <path d="m1311 111 12-1 2 18-13 1z" fill="#b89146" stroke="#4d3416" stroke-width="2"/><path d="m1314 112 1.5 15" stroke="#ffe2a8" stroke-width="3"/>
 </svg>
-</div><canvas id="play" width="1536" height="1024" tabindex="0" aria-label="Use WASD to walk, scroll to zoom and press 0 for the full view. Hold H to highlight dirt. Move the mouse or use arrow keys to aim. Hold the mouse button or Space to spray. On touch screens, drag to wash."></canvas>
+</div><canvas id="play" width="1536" height="1024" tabindex="0" aria-label="Use WASD to walk or hover within half a metre, V to look straight down, scroll to zoom and press 0 for the full view. Hold H to highlight dirt. Move the mouse or use arrow keys to aim. Hold the mouse button or Space to spray. On touch screens, drag to wash."></canvas>
 </div><div id="shade"></div>
 <header>
 <div class="site"><svg class="mark" aria-hidden="true" viewBox="0 0 52 49" fill="currentColor"><path d="M25 3H50L35 17H10Z M8 21H20L3 45H0Z M24 21H30L26 45H12Z M34 21H38L49 45H35Z"/></svg>
@@ -59,6 +59,7 @@
 </nav></header>
 <div id="ruler" aria-hidden="true"></div>
 <div id="remark" role="status"></div>
+<div id="rangeNote" role="status"></div>
 <div id="notice" role="status"></div>
 
 <div id="panel" hidden><section role="dialog" aria-labelledby="title" class="card"><small id="jobName"></small><section><h2 id="title">Restart the job?</h2><span id="jobCash" hidden></span></section><p id="desc">The driveway will be dirty again.</p><div><button id="cancel">Keep washing</button><button id="leave" hidden>Job board</button><button id="action">Restart</button></div></section></div>

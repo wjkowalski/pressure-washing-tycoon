@@ -14,7 +14,7 @@ On the job board, the highlighted areas share a common scale across the current 
 | --- | --- |
 | Hold the mouse button or Space | Spray or scrape |
 | W, A, S, D | Walk |
-| V | Stand over the point you aim at and look down. Press again to look ahead. |
+| V | Look directly down where you stand or face the surface where you hover. Press again to look ahead. |
 | Mouse wheel or trackpad, 0 | Zoom, return to the full view |
 | Hold H | Highlight remaining work |
 | E | Switch between washer and scraper on jobs with gum |
@@ -23,7 +23,7 @@ On the job board, the highlighted areas share a common scale across the current 
 | L | Toggle continuous spray after the second power sprayer purchase |
 | F | Take off or land with the jet pack. W and S control height. |
 
-Closer shots wash faster. The focused jet triples cleaning power in a small spot. Sweep the wide fan over light grime. Jet packs unlock after 70 completed contracts and glide down safely when empty.
+Walk with W, A, S and D. Press V and hold the trigger as you walk to wash a continuous strip underfoot. Stand or hover within 0.5 metres for a complete clean. Between 0.5 and 1.5 metres, spray leaves residue even if you hold it there. At 1.5 metres and beyond, dirt stays put. Scrape gum within 0.5 metres. Walking speed, spray width and reach use the same game metres as the scale bar at every zoom level. The focused jet triples cleaning power in a small spot. Sweep the wide fan over light grime. Jet packs unlock after 70 completed contracts and glide down safely when empty.
 
 On pedestrian routes, a passerby sometimes walks across the job. Pause the spray or aim clear while she passes. Three separate splashes cost one prestige point, down to a minimum of zero. Completed jobs and equipment stay unlocked.
 
@@ -43,7 +43,7 @@ A higher quote can cost you customers. For example, at 1 prestige, $25 per squar
 
 Open **Store** from the left controls or job board. Shopping pauses the job. Equipment is available as soon as you return. Use R to connect a newly purchased hose.
 
-The first helper requires 50 prestige and a job of at least 50 square metres. The second requires 200 prestige and at least 200 square metres. Choose your crew when taking a job. The options show your take-home pay. Each helper washes while you spray, leaves gum to you and earns 15% of the quote. The total fee rounds to the nearest dollar. Your rate and crew stay fixed on that job, including when you save and reload. Smaller jobs are always solo. Older saves drop any excess helpers and their wages when loaded.
+The first helper requires 50 prestige and a job of at least 50 square metres. The second requires 200 prestige and at least 200 square metres. Choose your crew when taking a job. The options show your take-home pay. Each helper washes alongside you while you spray, leaves gum to you and earns 15% of the quote. The total fee rounds to the nearest dollar. Your rate and crew stay fixed on that job, including when you save and reload. Smaller jobs are always solo. Older saves drop any excess helpers and their wages when loaded.
 
 Prestige rewards area, location and difficulty. The game takes the square root of the area divided by four, multiplies it by the location and difficulty factors and rounds to the nearest point. Ortiz Bodega earns 1 point, Skyline Plaza earns 102 and Giza earns 992. Older careers automatically receive the new points with past splash penalties deducted. Submit your updated score to refresh your public entry.
 

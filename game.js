@@ -38,7 +38,7 @@ function footprint(i,y,grid=lot){
 }
 const palettes={brick:'#b9785b',tile:'#d4cabb',steps:'#dcc5a6',stone:'#caba9a',metal:'#97a7ac',road:'#73777b',wood:'#bf8958',court:'#ae674f',pool:'#74bdc3',tennis:'#4a8c99',helipad:'#747e86',mosaic:'#d8bc85',concrete:'#b9b6ac'};
 // Project the same outline for the paving, the dirt layer and collision.
-let oldLayout=false,sitePlan=null,jobScale=1,layout=3;
+let oldLayout=false,sitePlan=null,metre=1,layout=3;
 const washable=new Uint8Array(N);
 function projectedPlan(id,grid,legacy){
  const top=grid.surfaceTop;
@@ -225,7 +225,7 @@ const x0=new Int16Array(H),x1=new Int16Array(H);
 // Each property uses the same washing model and its own stains.
 // Work in driveway coordinates so the tire paths follow the perspective.
 function prepare(){
- maskPlan();tileArea.fill(0);x0.fill(0);x1.fill(0);total=0;let coverage=0;seed=32772+site*5432;
+ maskPlan();tileArea.fill(0);x0.fill(0);x1.fill(0);total=0;seed=32772+site*5432;
  const job=jobs[site],garden=job.stain==='moss'||job.stain==='algae',oilJob=job.stain==='oil';
  const chalk=job.stain==='chalk'||job.stain==='salt',rubber=['rubber','soot','oil'].includes(job.stain);
  const berry=job.stain==='berry',sand=job.stain==='sand';
@@ -245,11 +245,10 @@ function prepare(){
   const seam=site===1?Math.min(Math.abs(y-246),Math.abs(y-398),Math.abs(y-611)):site===3?Math.abs(y-456):Math.min(Math.abs(y-393),Math.abs(y-662));
   const z=lot.map?y*1.3:1420*t/(.52+.48*t),pavement=lot.map||site>=4&&site<94;
   const centre=site===0?746:764;
-  const weight=lot.map?1:1/sq(.80+.43*t);
   for(let x=x0[y];x<x1[y];x++){
    const i=x+W*y;
    if(sitePlan&&!washable[i])continue;
-   washable[i]=1;coverage+=weight;
+   washable[i]=1;
    const p=i*4,u=(x-left)/(right-left),a=u*1200;
    const line=!lot.map&&site<4?Math.min(site===1||site===2?Math.abs(x-centre):1000,seam,Math.abs(y-970),Math.abs(y-130)):100;
    const edge=Math.min(a,1200-a);
@@ -298,41 +297,27 @@ function prepare(){
    }
   }
  }
- // Larger sites occupy more spray passes at the same gear level. Compress
- // real-world distances so landmarks still fit a single playable session.
- const growth=Math.log(job.area/jobs[0].area);
- const work=1+.65*growth+.19*growth*growth;
- jobScale=oldLayout?1/(1+.032*site):Math.sqrt(coverage/(474000*work));
+ // The entire washable surface occupies exactly the quoted number of square metres.
+ metre=Math.sqrt(total/job.area);
  setNozzle(0);
  frame=ground.createImageData(W,H);pixels=frame.data;
 }
-// Integrate the time under the moving fan at each point, including between frames.
-// Work in from opposite ends of the same dirt map as the player's washer.
+// Helpers wash the strips beside the player's route, not remote corners.
 let crew=[];
 function helpWash(dt){
- const first=high()?Math.max(8,Math.ceil((player.y-332)/tileSize))*tilesAcross:0;
- for(const [i,helper] of crew.entries()){
-  const step=i?-1:1;
-  if(helper.target<first||!dirt[helper.target]){
-   let t=i?dirt.length-1:first;
-   while(t>=first&&t<dirt.length&&(!dirt[t]||t===crew[1-i]?.target))t+=step;
-   helper.target=t>=first&&t<dirt.length?t:-1;
-  }
-  if(helper.target<0)continue;
-  const tx=(helper.target%tilesAcross+.5)*tileSize;
-  const ty=(Math.floor(helper.target/tilesAcross)+.5)*tileSize;
-  const distance=Math.hypot(tx-helper.x,ty-helper.y);
-  if(distance>110||!Number.isFinite(distance)){helper.x=tx;helper.y=ty}
-  const ratio=Math.min(1,dt*245/(distance||1));
-  const X=helper.x+(tx-helper.x)*ratio,Y=helper.y+(ty-helper.y)*ratio;
-  strip(helper.x,helper.y,X,Y,dt,true);
-  helper.x=X;helper.y=Y;
+ for(const [i,h] of crew.entries()){
+  h.phase=(h.phase||0)+dt*3.1;
+  const tx=player.x+(i?-1:1)*metre*(.60+.22*Math.cos(h.phase));
+  const ty=player.y+.36*metre*Math.sin(h.phase);
+  const nearby=Math.hypot(h.x-tx,h.y-ty)<.5*metre;
+  strip(nearby?h.x:tx,nearby?h.y:ty,tx,ty,dt,true);
+  h.x=tx;h.y=ty;
  }
 }
 function drawHelpers(){
  for(const [i,h] of crew.entries()){
-  if(h.target<0)continue;
-  g.save();g.translate(h.x,h.y);g.rotate(i?-.65:2.42);
+  if(!Number.isFinite(h.x))continue;
+  g.save();g.translate(h.x,h.y);g.scale(metre/190,metre/190);g.rotate(i?-.65:2.42);
   g.lineCap='round';
   const line=(y,end,width,color)=>{
    g.beginPath();g.moveTo(0,y);g.lineTo(0,end);g.strokeStyle=color;g.lineWidth=width;g.stroke();
@@ -349,18 +334,18 @@ function drawHelpers(){
  }
 }
 
-function strip(x,y,X,Y,dt,assistant=false){
- const c=clean.data,d=grime.data,rate=assistant?10:cleaningRate((x+X)/2,(y+Y)/2);
- const z=lot.map?1:.80+.43*clamp(((y+Y)*.5-130)/840);
- const radius=Math.max(18,38*jobScale);
- const rx=assistant?radius:67*z*fan,ry=assistant?radius:67*z*depth;
+function strip(x,y,X,Y,dt,assistant=false,fromX=player.x,fromY=player.y){
+ const c=clean.data,d=grime.data,rate=assistant?10:cleaningRate();
+ const rx=assistant ? .23*metre : 67*fan,ry=assistant ? .23*metre : 67*depth;
+ // Measure each patch against the actual path walked or flown this frame.
+ const mx=player.x-fromX,my=player.y-fromY,travel=mx*mx+my*my;
+ const limit=metre*fullReach,maximum=metre*sprayReach;
  if(!assistant&&crossing)checkSplash(x,y,X,Y,rx,ry);
  const ay=(Y-y)/ry,ax=(X-x)/rx,dd=ax*ax+ay*ay,inv=dd>1e-6?1/dd:0;
  const left=Math.max(0,Math.floor(Math.min(x,X)-rx)),right=Math.min(W,Math.ceil(Math.max(x,X)+rx));
  const top=Math.max(0,Math.floor(Math.min(y,Y)-ry)),bottom=Math.min(H,Math.ceil(Math.max(y,Y)+ry));
  if(top>=bottom||left>=right)return;
  for(let v=top;v<bottom;v++){
-  if(high()&&v<player.y-332)continue;
   const by=(v-y)/ry,stop=Math.min(right,x1[v]);
   for(let u=Math.max(left,x0[v]);u<stop;u++){
    const i=v*W+u;
@@ -373,15 +358,25 @@ function strip(x,y,X,Y,dt,assistant=false){
    if(hi<=lo)continue;
    const mid=h-(lo+hi)*.5;
    const force=clamp((1-perp-mid*mid*dd)*2.1);
+   const step=travel?clamp(((u-fromX)*mx+(v-fromY)*my)/travel):0;
+   const range2=sq(u-fromX-step*mx)+sq(v-fromY-step*my);
+   if(range2>=maximum*maximum)continue;
+   const power=(assistant||range2<=limit*limit)?1:pressureAt(Math.sqrt(range2)/metre);
+   const ceiling=power===1?1:.8*power;
    const prior=layer[i];
-   const val=layer[i]=clamp(prior+dt*(hi-lo)*force*bite[i]*rate);
+   if(prior>=ceiling)continue;
+   const amountWashed=prior+dt*(hi-lo)*force*bite[i]*rate*power;
+   layer[i]=ceiling===1&&amountWashed>.98?1:Math.min(ceiling,amountWashed);
+   const val=layer[i];
    const p=i*4,m=blend(val),amount=m-blend(prior),tile=tileAt(u,v);
    lifted+=amount;dirt[tile]-=amount;
    pixels[p]=d[p]+(c[p]-d[p])*m;
    pixels[p+1]=d[p+1]+(c[p+1]-d[p+1])*m;
    pixels[p+2]=d[p+2]+(c[p+2]-d[p+2])*m;
    if(dirt[tile]<=Math.min(1.5,tileArea[tile]*.01)){
-    // Remove isolated flecks locally, before counting this area as finished.
+    // Snap isolated flecks only if the entire tile is within finishing reach.
+    const farX=Math.abs((u&~15)+7.5-player.x)+7.5,farY=Math.abs((v&~15)+7.5-player.y)+7.5;
+    if(dirt[tile]>.0001&&farX*farX+farY*farY>limit*limit)continue;
     lifted+=dirt[tile];dirt[tile]=0;dirtyTiles--;
     const start=(v&~15)*W+(u&~15);
     for(let j=start;j<start+tileSize*W;j+=W){
@@ -418,7 +413,7 @@ function evaporate(now){
  }
 }
 function soak(x,y,X,Y,dt,now){
- const k=(.8+.43*Y/H)*fan;
+ const k=fan;
  const n=Math.max(1,Math.ceil(Math.hypot(x-X,y-Y)/17));
  wet.globalAlpha=clamp(1-Math.exp(-dt*46/Math.sqrt(n)),.25,.8);
  for(let j=1;j<=n;j++){
@@ -434,15 +429,16 @@ function soak(x,y,X,Y,dt,now){
 }
 let drops=[],clouds=[];
 function emit(x,y,dt,dirt){
- let reach=(.78+.44*y/H)*fan;
+ const localScale=Math.min(1,metre/220);
+ let reach=fan;
  for(let i=rand();i<dt*1130;i++){
-  let q=rand()*2-1,a=rand()*6.28,v=55+rand()**1.6*460;
-  drops.push({x:x+q*reach*52,y:y+rand()*18-9,vx:Math.cos(a)*v+q*130-62,vy:Math.sin(a)*v*.6-88,
-   z:3,vz:48+rand()*250,size:.3+1.4*rand()**2,mud:rand()<.14*dirt,life:.12+rand()*.36});
+  let q=rand()*2-1,a=rand()*6.28,v=(55+rand()**1.6*460)*localScale;
+  drops.push({x:x+q*reach*52,y:y+(rand()*18-9)*localScale,vx:Math.cos(a)*v+(q*130-62)*localScale,vy:Math.sin(a)*v*.6-88*localScale,
+   z:3,vz:(48+rand()*250)*localScale,size:(.3+1.4*rand()**2)*localScale,mud:rand()<.14*dirt,life:.12+rand()*.36});
  }
  for(let i=rand();i<dt*265;i++){
   let q=rand()*2-1;
-  clouds.push({x:x+q*reach*47,y:y+rand()*23-12,vx:100*q-55+rand()*90-45,vy:-15-rand()*144,r:14+rand()*39,
+  clouds.push({x:x+q*reach*47,y:y+(rand()*23-12)*localScale,vx:(100*q-55+rand()*90-45)*localScale,vy:(-15-rand()*144)*localScale,r:(14+rand()*39)*localScale,scale:localScale,
    age:0,life:.15+rand()*.44,strength:.16+rand()*.34});
  }
 }
@@ -450,7 +446,7 @@ function splash(dt){
  for(let i=clouds.length-1;i>=0;i--){
   const p=clouds[i];p.age+=dt;
   if(p.age>=p.life){clouds.splice(i,1);continue}
-  p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=dt*135;
+  p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=dt*135*p.scale;
   g.globalAlpha=p.strength*(1-p.age/p.life)**2;
   g.drawImage(haze,p.x-p.r,p.y-.83*p.r,2*p.r,1.66*p.r);
  }
@@ -797,7 +793,7 @@ function saveGear(){
  }catch{$('storageNotice').hidden=false}
 }
 function waterPressure(){return connected?1:reserve>0&&!filling?.80:0}
-function cleaningRate(px,py){return patterns[mode].force*20.7*(1+.5*gear.sprayer)*waterPressure()*reach(px,py)/(1+.024*site)}
+function cleaningRate(){return patterns[mode].force*20.7*(1+.5*gear.sprayer)*waterPressure()}
 function eligible(i){return !jobs[i].elevated||gear.pack>0}
 // A campaign runs until the next new contract is completed.
 const ads=[{price:10},{price:25}];
@@ -1142,6 +1138,7 @@ function scrape(ax,ay,bx,by){
  for(let i=gum.length-1;i>=0;i--){
   const p=gum[i],q=clamp(((p.x-ax)*dx+(p.y-ay)*dy)/(dx*dx+dy*dy||1));
   if(Math.hypot(ax+q*dx-p.x,ay+q*dy-p.y)>p.r+28)continue;
+  if(Math.hypot(p.x-player.x,p.y-player.y)>metre*fullReach)continue;
   gum.splice(i,1);
   for(let j=0;j<20;j++)drops.push({x:p.x,y:p.y,vx:rand()*170-85,vy:rand()*120-90,z:5,vz:80+rand()*185,size:1.8,mud:true,life:.26});
   if(!gum.length){clearInput();scraping=false}
@@ -1192,10 +1189,12 @@ function advanceFlight(dt,dy){
   flight.fuel=Math.max(0,flight.fuel-dt);
   if(dy)flight.manual=true;
   const travel=flight.manual?dy:-1;
-  player.y=clamp(player.y+travel*dt*222,130,floorY);
+  // Even the first tank must reach the top of a landmark.
+  const climb=high()?Math.max(4*metre,(floorY-130)/14):4*metre;
+  player.y=clamp(player.y+travel*dt*climb,lot.map?0:130,floorY);
   if(!flight.fuel||(dy>0&&player.y===floorY))flight.mode='fall';
  }else if(flight.mode==='fall'){
-  player.y=Math.min(floorY,player.y+dt*106);
+  player.y=Math.min(floorY,player.y+dt*Math.max(2*metre,(floorY-130)/12));
   if(player.y===floorY)flight.mode='fill';
  }else{
   flight.fuel=Math.min(tank(),flight.fuel+tank()*dt/4);
@@ -1252,7 +1251,7 @@ function run(){if(!anim&&ready)anim=requestAnimationFrame(loop)}
 function clearInput(){
  if(locked)setLock(false);
  if(pointer!==null&&play.hasPointerCapture(pointer))play.releasePointerCapture(pointer);
- pointer=null;hold=false;keys.clear();contact=false;pressure=0;sound(false,0,0);
+ dragDX=dragDY=0;pointer=null;hold=false;keys.clear();contact=false;pressure=0;sound(false,0,0);
 }
 function progress(q){
  const value=Math.min(100,Math.floor(q*100));
@@ -1262,7 +1261,7 @@ function progress(q){
  $('fill').style.width=clamp(q)*100+'%';
 }
 function begin(){
- crew=Array.from({length:contract.crew},()=>({target:-1}));
+ crew=Array.from({length:contract.crew},()=>({}));
  clearInput();paused=finished=false;ending=0;lifted=0;
  connected=false;filling=false;reserve=capacity;meter();
  $('game').classList.remove('finished');$('panel').hidden=true;
@@ -1335,8 +1334,8 @@ const patterns=[
 let mode=0,depth=.76,bird=false,dragX=0,dragY=0,lastPX=0,lastPY=0;
 function setNozzle(n){
  mode=gear.nozzle?n%patterns.length:0;
- const shape=patterns[mode],base=.76*(1+.4*Math.max(0,gear.nozzle-1))*jobScale;
- fan=base*shape.width;depth=base*shape.depth;
+ const shape=patterns[mode],base=.15*(1+.4*Math.max(0,gear.nozzle-1));
+ fan=Math.min(.85,base*shape.width)*metre/67;depth=base*shape.depth*metre/67;
  $('pattern').hidden=!gear.nozzle;
  $('shape').textContent=shape.name+' · '+shape.force+'×';
 }
@@ -1345,22 +1344,19 @@ function nextNozzle(){
  setNozzle(mode+1);play.focus({preventScroll:true});run();
 }
 $('pattern').onclick=nextNozzle;
-function lookDown(atAim){
+function lookDown(){
  if(!ready||paused||finished)return;
  clearInput();
- if(!bird&&atAim){
-  player.x=clamp(camera.left+x/camera.zoom,0,W-1);
-  if(!high()&&flight.mode==='ground')player.y=clamp(camera.top+y/camera.zoom,lot.map?0:130,lot.map?H-1:971);
- }
+
  bird=!bird;
  $('look').setAttribute('aria-pressed',String(bird));
  $('lookText').textContent=bird?'Look ahead':'Look down';
- camera.overview=false;camera.goal=bird?2:1.6;
+ camera.overview=false;camera.goal=bird?Math.max(2,workingZoom()):workingZoom();
  x=aimX=W/2;y=aimY=H/2;
  placeCamera(player.x,player.y,camera.goal);
  play.focus({preventScroll:true});run();
 }
-$('look').onclick=()=>lookDown(false);
+$('look').onclick=lookDown;
 // Undo convergence of the surface edges around the player's feet. The centre
 // of this projection is also the physical point sampled by the jet.
 function overhead(z){
@@ -1382,7 +1378,7 @@ addEventListener('resize',()=>{if(bird)overhead(camera.zoom)});
 
 // Scale is measured from the wash mask, excluding planting beds and buildings.
 function drawRuler(z){
- const pixels=Math.sqrt(total/jobs[site].area)*z;
+ const pixels=metre*z;
  const goal=215/pixels,base=10**Math.floor(Math.log10(goal));
  const metres=base*(goal/base>=5?5:goal/base>=2?2:1);
  $('ruler').style.width=(metres*pixels*100/W)+'%';
@@ -1396,13 +1392,22 @@ function placeCamera(cx,cy,z){
  if(bird){overhead(z);return}
  $('scene').style.transform='translate('+(-100*camera.left*z/W)+'%,'+(-100*camera.top*z/H)+'%) scale('+z+')';
 }
+function workingZoom(){return clamp(320/metre,1.6,12)}
+let dragDX=0,dragDY=0;
 function walk(dt){
  const dx=keys.has('KeyD')-keys.has('KeyA'),dy=keys.has('KeyS')-keys.has('KeyW');
  const flying=advanceFlight(dt,dy);
- if(!dx&&!dy&&!flying&&camera.goal===camera.zoom)return;
- const step=dt*390/Math.max(1,Math.hypot(dx,dy));
- player.x=clamp(player.x+dx*step,0,W-1);
- if(!high()&&!flying)player.y=clamp(player.y+dy*step,lot.map?0:130,lot.map?H-1:971);
+ const stride=dt*metre*(flight.mode==='air'?4:walkingPace);
+ if(!dx&&!dy&&!flying&&!dragDX&&!dragDY&&camera.goal===camera.zoom)return;
+ const step=stride/Math.max(1,Math.hypot(dx,dy));
+ let ax=dx*step,ay=dy*step;
+ if(bird&&pointer!==null&&!dx&&!dy){
+  const fraction=Math.min(1,stride/(Math.hypot(dragDX,dragDY)||1));
+  ax=dragDX*fraction;ay=dragDY*fraction;
+ }
+ dragDX=dragDY=0;
+ player.x=clamp(player.x+ax,0,W-1);
+ if(!high()&&!flying)player.y=clamp(player.y+ay,lot.map?0:130,lot.map?H-1:971);
  let z=camera.goal+(camera.zoom-camera.goal)*Math.exp(-14*dt);
  if(Math.abs(z-camera.goal)<.001)z=camera.goal;
  // Full view frames the driveway. At walking zoom the ground moves
@@ -1410,13 +1415,13 @@ function walk(dt){
  const follow=clamp((z-1)/.60);
  placeCamera(W/2+(player.x-W/2)*follow,H/2+(player.y-H/2)*follow,z);
 }
-function reach(px,py){
- const distance=Math.hypot(px-player.x,py-player.y);
- return .10+.90/(1+sq(Math.max(0,distance-105)/275));
+const fullReach=.5,sprayReach=1.5,walkingPace=1.65;
+function pressureAt(metres){
+ return clamp((sprayReach-metres)/(sprayReach-fullReach));
 }
 function fullView(){
  if(!ready||paused||finished)return;
- if(bird)lookDown(false);
+ if(bird)lookDown();
  camera.goal=1;camera.overview=true;
  play.focus({preventScroll:true});run();
 }
@@ -1429,7 +1434,7 @@ $('stage').addEventListener('wheel',e=>{
  const unit=e.deltaMode===1?18:e.deltaMode===2?240:1;
  const delta=clamp(e.deltaY*unit,-240,240);
  if(!delta)return;
- camera.goal=clamp(camera.goal*Math.exp(-delta*.0025),bird?1.55:1,2.8);
+ camera.goal=clamp(camera.goal*Math.exp(-delta*.0025),bird?1.55:1,Math.max(2.8,workingZoom()*1.5));
  camera.overview=camera.goal===1;
  run();
 },{passive:false});
@@ -1437,9 +1442,8 @@ function aim(e){
  const r=$('view').getBoundingClientRect();
  if(bird){
   if(pointer!==null){
-   player.x=clamp(player.x+(e.clientX-dragX)*W/r.width/camera.zoom,0,W-1);
-   if(!high()&&flight.mode==='ground')player.y=clamp(player.y+(e.clientY-dragY)*H/r.height/camera.zoom,lot.map?0:130,lot.map?H-1:971);
-   placeCamera(player.x,player.y,camera.zoom);
+   dragDX+=(e.clientX-dragX)*W/r.width/camera.zoom;
+   dragDY+=(e.clientY-dragY)*H/r.height/camera.zoom;
   }
   dragX=e.clientX;dragY=e.clientY;run();return;
  }
@@ -1470,7 +1474,7 @@ addEventListener('keydown',e=>{
  if(!ready||paused||finished||e.metaKey||e.ctrlKey||e.altKey||e.target.tagName==='BUTTON')return;
  if(e.code==='KeyL'){if(!e.repeat)toggleLock();return}
  if(e.code==='KeyV'||e.code==='KeyN'){
-  e.preventDefault();if(!e.repeat){if(e.code==='KeyV')lookDown(true);else nextNozzle()}return;
+  e.preventDefault();if(!e.repeat){if(e.code==='KeyV')lookDown();else nextNozzle()}return;
  }
  if(e.code==='KeyE'||e.code==='KeyF'){
   if(!e.repeat){if(e.code==='KeyE')switchTool();else fly()}return;
@@ -1480,7 +1484,7 @@ addEventListener('keydown',e=>{
  if(e.code==='KeyR'){if(!e.repeat)useSpigot();return}
  if(walkKeys.includes(e.code)){
   e.preventDefault();
-  if(!e.repeat&&camera.goal===1)camera.goal=1.6;
+  if(!e.repeat&&camera.goal===1)camera.goal=workingZoom();
   camera.overview=false;
   keys.add(e.code);run();return;
  }
@@ -1503,18 +1507,24 @@ function loop(ms){
   if(reserve>=capacity)filling=false;
   meter();
  }
- const down=(pointer!==null||hold||locked)&&!paused&&!finished&&(scraping||waterPressure()>0);
+ const requested=(pointer!==null||hold||locked)&&!paused&&!finished&&(scraping||waterPressure()>0);
+ const originX=player.x,originY=player.y;
  const u=bird?lastPX:camera.left+x/camera.zoom,v=bird?lastPY:camera.top+y/camera.zoom;
- if(!paused&&!finished){walk(dt);walkBy(dt,down&&!scraping)}
+ if(!paused&&!finished)walk(dt);
  if(keys.size&&!bird){
   const dx=keys.has('ArrowRight')-keys.has('ArrowLeft'),dy=keys.has('ArrowDown')-keys.has('ArrowUp');
-  let step=dt*(down?495:790)/Math.max(1,Math.hypot(dx,dy));
+  let step=dt*(requested?495:790)/Math.max(1,Math.hypot(dx,dy));
   aimX=clamp(aimX+dx*step,0,W-1);aimY=clamp(aimY+dy*step,0,H-1);
  }
- const follow=1-Math.exp(-(down?51:65)*dt);
+ const follow=1-Math.exp(-(requested?51:65)*dt);
  x+=(aimX-x)*follow;y+=(aimY-y)*follow;
  if(Math.abs(x-aimX)<.08)x=aimX;if(Math.abs(y-aimY)<.08)y=aimY;
  const px=bird?player.x:camera.left+x/camera.zoom,py=bird?player.y:camera.top+y/camera.zoom;
+ const distance=Math.hypot(px-player.x,py-player.y)/metre;
+ const down=requested&&(scraping?distance<=fullReach:distance<sprayReach);
+ if(!paused&&!finished)walkBy(dt,down&&!scraping);
+ const message=!requested||distance<=fullReach?'':(down?'Partial wash':'Out of reach')+' · '+(high()?'Hover closer · V to face the surface':'W A S D to walk · V to wash underfoot');
+ if($('rangeNote').textContent!==message)$('rangeNote').textContent=message;
  lastPX=px;lastPY=py;
  g.clearRect(0,0,W,H);evaporate(now);
  if(down){
@@ -1525,7 +1535,7 @@ function loop(ms){
   pressure=clamp(pressure+dt*16);
   const before=lifted,speed=Math.hypot(px-u,py-v)/dt;
   const slice=Math.min(connected?dt:reserve,contact?dt:Math.min(.017,dt));
-  strip(contact?u:px,contact?v:py,px,py,slice);
+  strip(contact?u:px,contact?v:py,px,py,slice,false,originX,originY);
   soak(contact?u:px,contact?v:py,px,py,slice,now);
   const fresh=clamp((lifted-before)/(slice*38000));
   emit(px,py,slice,fresh);sound(true,fresh,Math.min(speed,2000));
@@ -1548,7 +1558,7 @@ function loop(ms){
  g=screenInk;
  if(!finished){
   if(scraping){if(!inspect||contact)blade()}
-  else tool(reach(px,py),contact);
+  else tool(pressureAt(distance),contact);
  }
  else if(ending){
   const t=clamp((now-ending)/.67);
@@ -1597,7 +1607,7 @@ function restoreSurface(data,coat){
  reserve=data.reserve;connected=data.connected;filling=data.filling;
  gum=data.gum;scraping=data.scraping;setNozzle(data.mode);
  Object.assign(player,data.player);Object.assign(flight,data.flight);
- if(data.bird)lookDown(false);
+ if(data.bird)lookDown();
  Object.assign(camera,data.camera);drawRuler(camera.zoom);placeCamera(camera.x,camera.y,camera.zoom);
  flightUI();scraperUI();meter();sprayProgress();run();
 }
