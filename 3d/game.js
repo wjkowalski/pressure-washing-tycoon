@@ -906,14 +906,27 @@ function toolPose(distance,spray,time){
   hand.rotation.set(.15,.27,.32);
  }
 }
+const fringeRay=new T.Raycaster();
 function sprayFX(hit,dt){
  const origin=gun.localToWorld(v(0,0,-.484));
  const axis=hit.point.clone().sub(origin),side=v(1,0,0).applyQuaternion(cam.quaternion);
  const up=hit.target&&!high?v(Math.sin(player.yaw),0,Math.cos(player.yaw)):axis.clone().cross(side).normalize();
  const width=nozzleWidth(),depth=nozzleDepth();
  for(let i=0;i<84;i++){
-  const t=rand()**1.8,e=Math.min(1,t+.09+rand()*.45),a=rand()*PI*2,r=rand()**1.15;
+  const t=rand()**1.8,e=Math.min(1,t+.09+rand()*.45);
+  // Sample the actual spray cone as well as the centreline, including a wide fan.
+  const fringe=dt>0&&i<16&&walker?.root.visible&&!walker.wet;
+  const a=fringe?i*PI/4:rand()*PI*2,r=fringe ? (i<8 ? .86 : .36) : rand()**1.15;
   const flow=axis.clone().addScaledVector(side,Math.cos(a)*r*width).addScaledVector(up,Math.sin(a)*r*depth);
+  if(fringe){
+   fringeRay.far=flow.length();
+   fringeRay.set(origin,flow.clone().normalize());
+   const person=fringeRay.intersectObject(walker.body,true)[0];
+   if(person){
+    fringeRay.far=person.distance;
+    if(!fringeRay.intersectObjects(hits,false).length)splash();
+   }
+  }
   origin.clone().addScaledVector(flow,t).toArray(lines,i*6);
   origin.clone().addScaledVector(flow,e).toArray(lines,i*6+3);
  }
@@ -1334,6 +1347,130 @@ function onFace(dt,side){
  cam.updateMatrixWorld();
 }
 
+// Only public foot traffic. The first routes follow the actual bends and
+// cutouts in the pavement. Larger sites use a clear stretch near the player.
+const walkingSites=[1,5,6,8,9,10,11,12,13,14,15,17,18,19,20,23,25,29,34,36,37,38,40,41,43,45,46,65,66,67,68,69,70,71,75,76,77,78,79,81,82,83,84,85,87,89,90,91,92,94,99];
+function footpath(){
+ if(id===1)return [[-8,1],[-4.5,1],[-3,1.44],[0,1.44],[3,1.44],[4.5,1],[8,1]];
+ if(id===5)return [[-.25,-2],[-.25,5.5],...Array.from({length:8},(_,i)=>{
+  const t=(i+1)*PI/16;return [1.5-1.75*Math.cos(t),5.5+1.75*Math.sin(t)];
+ }),[xmax+2,7.25]];
+ if(id===6)return [[-6.9,.66],[6.9,.66]];
+ if(id===8)return Array.from({length:39},(_,i)=>[lakeside(clamp(i*.5-3,0,13)),i*.5-3]);
+ if(id===9)return [[0,zmax+1.6],[0,2.5],[-1.35,1],[-1.45,-1.95]];
+ if(id===10)return [[-9,4.01],[9,4.01]];
+ // Stay on a single level and leave room on both sides for a stride.
+ const along=[29,43,81,90].includes(id);
+ const at=(t,s)=>along?[s,t]:[t,s];
+ const mid=along?player.z:player.x,side=along?player.x:player.z;
+ let best=0,path;
+ for(const offset of [-1,1,-2,2,-3,3]){
+  let from=null,level;
+  for(let t=mid-9;t<=mid+9;t+=.2){
+   const s=side+offset,[x,z]=at(t,s),band=floorBand(site,x,z);
+   if(!band||!clear(x,z)||[-.21,.21].some(d=>floorBand(site,...at(t,s+d))!==band)){
+    from=null;continue;
+   }
+   if(from===null||band!==level){from=t;level=band}
+   if(t-from>Math.max(4,best)&&from<mid-1.5&&t>mid+1.5){
+    best=t-from;path=[at(from+.2,s),at(t-.2,s)];
+   }
+  }
+  if(best>10)break;
+ }
+ return path;
+}
+function makeWalker(){
+ const root=new T.Group(),body=new T.Group(),arms=[],legs=[];
+ root.add(body);scene.add(root);
+ const skin=[0x925c42,0xdda47b,0xc48865,0x774734][Math.floor(rand()*4)];
+ const coat=new T.MeshStandardMaterial(),denim=0x314354,sole=0x272928,hair=0x372921;
+ function part(parent,shape,color,x,y,z,w,h,d){
+  const mesh=fitted(parent,geo[shape],color,x,y,z);mesh.scale.set(w,h,d);return mesh;
+ }
+ function joint(parent,x,y,z){
+  const g=new T.Group();g.position.set(x,y,z);parent.add(g);return g;
+ }
+ // The body faces local +Z. Arms and legs swing from the shoulders and hips.
+ part(body,'round',denim,0,.87,0,.176,.126,.119);
+ part(body,'pole',coat,0,1.132,0,.184,.465,.13);
+ part(body,'round',coat,0,1.329,0,.218,.122,.137);
+ part(body,'pole',skin,0,1.45,0,.069,.14,.073);
+ part(body,'round',skin,0,1.596,.019,.107,.148,.117);
+ part(body,'round',hair,0,1.657,-.006,.119,.111,.132);
+ part(body,'round',skin,0,1.574,.13,.018,.023,.022);
+ part(body,'cube',hair,0,1.527,.116,.046,.007,.008);
+ for(const s of [-1,1]){
+  part(body,'round',hair,s*.044,1.608,.124,.009,.009,.009);
+  part(body,'round',skin,s*.104,1.584,0,.018,.03,.022);
+  const arm=joint(body,s*.205,1.328,0),elbow=joint(arm,0,-.303,0);
+  part(arm,'round',coat,0,-.117,0,.071,.196,.081);
+  part(elbow,'pole',coat,0,-.117,0,.054,.278,.06);
+  part(elbow,'round',skin,0,-.303,.012,.042,.075,.051);
+  const leg=joint(body,s*.095,.879,0),knee=joint(leg,0,-.39,0);
+  part(leg,'pole',denim,0,-.194,0,.081,.405,.095);
+  part(knee,'pole',denim,0,-.185,0,.069,.395,.074);
+  part(knee,'round',sole,0,-.398,.042,.081,.055,.142);
+  part(knee,'cube',0xe2dac8,0,-.438,.042,.145,.025,.226);
+  legs.push({leg,knee,s});arms.push({arm,elbow,s});
+ }
+ part(root,'round',new T.MeshBasicMaterial({color:0x121b18,transparent:true,opacity:.28,depthWrite:false}),0,.008,0,.255,.002,.395);
+ return {root,body,coat,arms,legs};
+}
+let walker=null,walkDelay=0,complaint=0;
+function resetWalker(){
+ if(walker)walker.root.visible=false;
+ complaint=0;
+ walkDelay=walkingSites.includes(id)?12+rand()*24:Infinity;
+}
+function stroll(dt){
+ if(document.hidden)return false;
+ const wasUpset=complaint>0;
+ complaint=Math.max(0,complaint-dt);
+ if(!walker?.root.visible){
+  if(wasUpset&&!complaint)return true;
+  if(!focus||(walkDelay-=dt)>0)return false;
+  const path=footpath();
+  if(!path){walkDelay=18;return false}
+  if(rand()<.5)path.reverse();
+  walker??=makeWalker();
+  walker.root.visible=true;
+  walker.coat.color.setHex([0xb96034,0x356485,0xba913d,0x617949,0x883f54][Math.floor(rand()*5)]);
+  walker.route=new T.CatmullRomCurve3(path.map(([x,z])=>v(x,floorAt(x,z),z)));
+  walker.length=walker.route.getLength();walker.distance=0;walker.angry=0;walker.wet=false;
+ }
+ const p=walker;
+ p.angry=Math.max(0,p.angry-dt);
+ if(!p.angry)p.distance+=dt*(p.wet?1.54:1.03);
+ if(p.distance>=p.length){
+  p.root.visible=false;walkDelay=65+rand()*60;return true;
+ }
+ const u=p.distance/p.length,tangent=p.route.getTangentAt(u);
+ p.root.position.copy(p.route.getPointAt(u));
+ const phase=p.distance*PI/.63,step=p.angry?0:Math.sin(phase);
+ const turn=Math.min(1,p.angry*4,(1.55-p.angry)*5);
+ const yaw=Math.atan2(tangent.x,tangent.z),angle=Math.atan2(player.x-p.root.position.x,player.z-p.root.position.z)-yaw;
+ p.root.rotation.y=yaw+turn*Math.atan2(Math.sin(angle),Math.cos(angle));
+ p.body.position.y=-.045*Math.abs(step);
+ p.body.rotation.z=turn*.065*Math.sin(p.angry*7);
+ for(const {leg,knee,s} of p.legs){
+  leg.rotation.x=s*.405*step;
+  knee.rotation.x=p.angry?0:.43*Math.max(0,-s*Math.cos(phase));
+ }
+ for(const {arm,elbow,s} of p.arms){
+  arm.rotation.x=-s*.32*step-.58*turn;
+  arm.rotation.z=s*(.095+turn*(1.12+.14*Math.sin(p.angry*9)));
+  elbow.rotation.x=-.21-turn*.98;
+ }
+ p.root.updateMatrixWorld(true);
+ return true;
+}
+function splash(){
+ if(walker.wet)return;
+ walker.wet=true;walker.angry=1.55;complaint=2.6;
+ readLedger();ledger.prestige-=25;saveLedger();
+}
+
 
 const player={x:0,z:2.7,yaw:0,pitch:-.5};
 const keys=new Set(),ray=new T.Raycaster(),direction=v();
@@ -1390,7 +1527,7 @@ function move(dt){
  cam.rotation.set(player.pitch,player.yaw,0,'YXZ');cam.updateMatrixWorld();
 }
 function reset(){
- receipt=null;
+ resetWalker();receipt=null;
  Object.assign(flight,{mode:'ground',fuel:capacity(),lift:0,manual:false});fuelUI();
  Object.assign(player,site.start);
  finished=false;down=false;scraping=false;filling=false;tank=12;lastHit=null;
@@ -1484,7 +1621,14 @@ document.addEventListener('visibilitychange',clearInput);
 function contact(){
  cam.getWorldDirection(direction);
  ray.set(cam.position,direction);ray.far=5;
- const q=down?ray.intersectObject(slab,false)[0]||ray.intersectObjects(hits,false)[0]:ray.intersectObjects(hits,false)[0];
+ let q=down?ray.intersectObject(slab,false)[0]||ray.intersectObjects(hits,false)[0]:ray.intersectObjects(hits,false)[0];
+ if(walker?.root.visible&&!scraping){
+  const person=ray.intersectObject(walker.body,true)[0];
+  if(person&&(!q||person.distance<q.distance)){
+   const normal=person.face.normal.clone().transformDirection(person.object.matrixWorld);
+   return {person:true,target:false,point:person.point,distance:person.distance,normal};
+  }
+ }
  if(!q)return null;
  const normal=q.face.normal.clone();
  if(high){
@@ -1517,6 +1661,7 @@ function update(dt,time){
  if(spray){
   const t=connected?dt:Math.min(tank,dt);
   if(!connected){tank=Math.max(0,tank-t);if(!tank&&locked)setLock(false)}
+  if(hit.person&&t>0)splash();
   if(onWalk&&inRange)lifted=wash(hit.work||hit.point,t,time);
  }
  if(!spray||!onWalk||!inRange)lastHit=null;
@@ -1541,6 +1686,7 @@ function update(dt,time){
  else if(!notice&&time<noteUntil)notice=savedNote;
 
  if(highlight)notice='';
+ if(complaint>0)notice='“Watch it!”  ·  −0.25 prestige';
  if($('status').textContent!==notice)$('status').textContent=notice;
 }
 const arrival=cam.clone(false);
@@ -1570,7 +1716,8 @@ let lastView='';
 function frame(ms){
  const dt=clamp((ms-previous)/1000,0,.06);previous=ms;
  if(!modal.open&&!board.open&&!shop.open&&!finished){
-  const active=flight.mode!=='ground'||mp||locked||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||highlight!==oldHighlight;
+  const walking=stroll(dt);
+  const active=walking||flight.mode!=='ground'||mp||locked||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||highlight!==oldHighlight;
   const viewKey=[player.yaw,player.pitch,play.width,play.height,scraping,focus].join(',');
   if(active||viewKey!==lastView){
    update(dt,ms/1000);renderJob();lastView=active?'':viewKey;
