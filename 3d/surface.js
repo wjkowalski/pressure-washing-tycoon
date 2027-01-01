@@ -1,5 +1,23 @@
 import * as T from './three.module.min.js';
 
+// The early driveway and alley draw tyre tracks and oil directly. Station 42
+// uses the ash texture for its rubber marks. Other jobs have a stain type.
+export function hasOilOrRubber(job){
+ return job.material==='concrete'&&([3,4,22].includes(job.id)||['oil','rubber'].includes(job.stain));
+}
+export function rinseRate(alpha,treated){
+ const strength=Math.min(1,alpha/128);
+ return treated?1+.25*strength:1/(1+11*strength);
+}
+
+// Fixed speckles stay on the surface as the player moves. Feather the spray edge.
+export function foamAt(x,y,falloff){
+ let h=Math.imul(x,374761393)+Math.imul(y,668265263);
+ h=Math.imul(h^(h>>>13),1274126177);
+ const grain=(h>>>24)/255;
+ return Math.round((128+124*grain)*Math.min(1,falloff*(3+grain*5)));
+}
+
 // Work coordinates run along the actual face. The washer and the drawing on
 // the inspection map therefore share the same metre scale, even on a cylinder.
 export function pose(site,x,z,lift=0){
@@ -180,6 +198,12 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   geo.dispose();
  }
  const clean=tiles(job,canvas,slice),marks=lines(job,canvas),stains=spots(job,canvas);
+ // Match the shader's six-metre repeating stain texture, including its flipped Y.
+ const imprint=hasOilOrRubber(job)?stains.image.getContext('2d').getImageData(0,0,768,768).data:null;
+ function depositAt(x,z){
+  const col=Math.floor((x+.5)*128/ppm)%768,row=767-Math.floor((z+.5)*128/ppm)%768;
+  return imprint[(row*768+col)*4+3];
+ }
  const grit=new T.CanvasTexture(slice(4).canvas);grit.wrapS=grit.wrapT=T.RepeatWrapping;
  const tint={oil:0x342d2a,algae:0x567635,food:0xad4027,mud:0x97552b,rubber:0x484445,soot:0x464445,
   berry:0x973b41,moss:0x5e6c22,sand:0xb28d57,clay:0x9b4b34,rust:0x944828,salt:0xb6aa99};
@@ -194,26 +218,29 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   const m=new T.MeshStandardMaterial({map:clean,roughness:.83});
   m.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,{
-    stains:{value:stains},coat:{value:tex},grit:{value:grit},ink:{value:ink},markings:{value:marks},inspect,clock,
+    stains:{value:stains},coat:{value:tex},foamMask:{value:section?.foam||untouched},grit:{value:grit},ink:{value:ink},markings:{value:marks},inspect,clock,
     wetTime:section?.wet||{value:-9},corner:{value:new T.Vector2(section?.left||0,section?.top||0)},
     extent:{value:new T.Vector2(x1-x0,z1-z0)}
    });
    shader.vertexShader='varying vec2 surfacePos;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nsurfacePos=uv;');
    shader.fragmentShader=`varying vec2 surfacePos;
-   uniform sampler2D coat,grit,markings,stains;
+   uniform sampler2D coat,grit,markings,stains,foamMask;
    uniform vec2 corner,extent;
    uniform float inspect,wetTime,clock;
    uniform vec3 ink;
    `+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
    vec4 stripe=texture2D(markings,surfacePos/extent);
    vec3 original=mix(diffuseColor.rgb,stripe.rgb,stripe.a);
-   float f=texture2D(coat,(surfacePos-corner)/${meters}.0).r;
+   vec2 localUV=(surfacePos-corner)/${meters}.0;
+   float f=texture2D(coat,localUV).r;
    float g=texture2D(grit,surfacePos*.26).r*.61+texture2D(grit,surfacePos*.053).r*.39;
    vec3 soil=(ink*.43+original*.24)*(.35+g*1.5);
    float deposit=texture2D(stains,surfacePos/6.).a;
    soil=mix(soil,ink*.084,deposit);
    vec3 rinsed=original*(1.-.23*clamp(1.-(clock-wetTime)*.55,0.,1.));
    diffuseColor.rgb=mix(soil,rinsed,smoothstep(0.,1.,f));
+   float bubbles=texture2D(foamMask,localUV).r*(.78+g*.22)*(1.-smoothstep(.25,1.,f));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.53,.92,.83),bubbles);
    if(inspect>.5&&f<.997)diffuseColor.rgb=vec3(1.1,.018,.155);
    `);
   };
@@ -252,14 +279,24 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    else pixels++;
   }
   s.weight=s.measure*ppm*ppm/Math.max(1,pixels);
+  if(imprint)s.foam=mask(new Uint8Array(res*res),res);
   s.tex=mask(s.values,res);s.wet={value:-9};parts[s.index]=material(s.tex,s);
  }
- function cleanAt(x,z,energy,limit,now){
+ function cleanAt(x,z,energy,limit,now,foamFalloff){
   const s=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
   if(!s)return 0;
   if(!s.values)prepare(s);
   const k=x%res+(z%res)*res,old=s.values[k];
-  if(old===1)return 0;
+  if(old===1||old===255)return 0;
+  if(s.foam){
+   const applied=s.foam.image.data;
+   if(foamFalloff){
+    const cover=foamAt(x,z,foamFalloff);
+    if(cover>applied[k]){applied[k]=cover;s.foamy=true;changed.add(s)}
+    return 0;
+   }
+   energy*=rinseRate(depositAt(x,z),applied[k]);
+  }
   s.wet.value=now;
   const next=Math.min(limit*255,old+energy*(.55+((x*293^z*317)&255)*.0027)*255);
   if(next<=old)return 0;
@@ -269,7 +306,10 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
  }
  function show(now,highlight){
   clock.value=now;inspect.value=+highlight;
-  for(const s of changed){s.tex.needsUpdate=true;s.dirty=true}
+  for(const s of changed){
+   if(s.foamy){s.foam.needsUpdate=true;s.foamy=false}
+   s.tex.needsUpdate=true;s.dirty=true;
+  }
   changed.clear();
  }
  function overview(ctx){
@@ -291,7 +331,8 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
  function reset(){
   for(const s of sections.values())if(s.values){
    parts[s.index].dispose();s.tex.dispose();parts[s.index]=fresh;
-   s.values=s.tex=s.preview=null;
+   s.foam?.dispose();s.foamy=false;
+   s.values=s.tex=s.preview=s.foam=null;
   }
   changed.clear();
  }

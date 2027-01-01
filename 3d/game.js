@@ -1,5 +1,5 @@
 import {floorBand} from './campaign.js';
-import {terrain,pose} from './surface.js';
+import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js';
 import {landmark} from './locations.js';
 import {jobs,cedar,lakeside} from './contracts.js';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
@@ -581,6 +581,9 @@ const width=Math.round((xmax-xmin)*ppm),height=Math.round((zmax-zmin)*ppm),count
 let area=0;
 const pavement=large?null:canvas(width,height),paint=pavement?.createImageData(width,height);
 const amount=new Float32Array(count),hardness=new Float32Array(count),damp=new Float32Array(count);
+const stubborn=hasOilOrRubber(site);
+const foam=stubborn&&!large?new Uint8Array(count):null;
+let deposits=null;
 const dirty=new Uint8ClampedArray(count*3),bare=new Uint8ClampedArray(count*3);
 const gumSpots=site.gum,gums=[],specks=[];
 let slab,surfaceTex,done=0,highlight=false,oldHighlight=false,workChanged=true;
@@ -692,7 +695,14 @@ function stainMap(){
   soil.fillStyle=i%3?'#22160a68':'#3e350e72';soil.beginPath();soil.ellipse(x,y,r*.8,r,0,0,PI*2);soil.fill();
   if(r>7)for(let j=0;j<9;j++)soil.fillRect(x+fixed()*r*3-r*1.5,y+fixed()*r*3-r*1.5,1.8,1.8);
  }
- stains(soil);
+ if(stubborn){
+  // Record only the printed tyre tracks and spills, leaving normal grime alone.
+  const marks=canvas(width,height);
+  stains(marks);soil.drawImage(marks.canvas,0,0);
+  const rgba=marks.getImageData(0,0,width,height).data;
+  deposits=new Uint8Array(count);
+  for(let i=0;i<count;i++)deposits[i]=rgba[4*i+3];
+ }else stains(soil);
  const grey=soil.getImageData(0,0,width,height).data;
  layer.save();layer.scale(width/(xmax-xmin),height/(zmax-zmin));layer.translate(-xmin,-zmin);
  plan(layer,site,'white');layer.restore();
@@ -744,9 +754,11 @@ function repaint(now){
   const wet=clamp((damp[i]-now)*.56);
   if(wet>0)drying=true;
   const wash=t*t*(3-2*t);
+  const suds=foam ? foam[i]/255*(1-wash*wash) : 0;
   for(let q=0;q<3;q++){
    const a=dirty[j+q]+(bare[j+q]-dirty[j+q])*wash;
-   out[k+q]=a*(1-wet*.21)+wet*(q===2?13:2);
+   const shade=a*(1-wet*.21)+wet*(q===2?13:2);
+   out[k+q]=shade+suds*((q===0?192:q===1?246:234)-shade);
   }
  }
  for(const p of gums)p.material.emissive.setHex(highlight?0xffcc17:0x000000);
@@ -777,13 +789,18 @@ function wash(hit,dt,now){
   if(range>=1.5)continue;
   const pressure=clamp((1.5-range)/(1.5-reach)),max=range<=reach?1:.78*pressure;
   if(large){
-   const step=sections.cleanAt(x,y,dt*force*clamp(f*2)*pressure/frames,max,now);
+   const step=sections.cleanAt(x,y,dt*force*clamp(f*2)*pressure/frames,max,now,soaping?f:0);
    lifted+=step;done+=step;wetUntil=now+1.88;continue;
   }
-  damp[i]=now+1.8;
   const before=amount[i];
+  if(soaping){
+   if(before<1)foam[i]=Math.max(foam[i],foamAt(x,y,f));
+   continue;
+  }
+  damp[i]=now+1.8;
   if(before>=max)continue;
-  const val=Math.min(max,before+dt*force*hardness[i]*clamp(f*2)*pressure/frames);
+  const rate=deposits?rinseRate(deposits[i],foam[i]):1;
+  const val=Math.min(max,before+dt*force*hardness[i]*rate*clamp(f*2)*pressure/frames);
   amount[i]=val>.95&&max===1?1:val;
   const delta=amount[i]-before;lifted+=delta;done+=delta;
  }
@@ -801,7 +818,7 @@ function scrape(hit){
 }
 function remainingGum(){return gums.reduce((sum,p)=>sum+Number(p.visible),0)}
 function updateJob(){
- if(!large&&done!==area&&area-done<(.0011*ppm*ppm)){
+ if(!large&&!soaping&&done!==area&&area-done<(.0011*ppm*ppm)){
   amount.fill(1);done=area;workChanged=true;
  }
 }
@@ -1093,19 +1110,19 @@ const shop=$('shop');
 const costs={
  sprayer:[75,175,650,1800,5400,15700,43000,112000,280000],
  nozzle:[75,210,710,2000,6100,16200,46000,116000,289000],
- hose:[75],pack:[18000,39000,85000]
+ hose:[75],detergent:[75],pack:[18000,39000,85000]
 };
 const patterns=[
  {name:'Round',width:1,depth:1,force:1,color:0xffb837},
  {name:'Focused jet',width:.47,depth:.47,force:3,color:0xff5932},
  {name:'Wide fan',width:1.85,depth:.51,force:.68,color:0x56c9ef}
 ];
-const gear={sprayer:0,nozzle:0,hose:0,pack:0};
-let mode=0,locked=false,connected=false;
+const gear={sprayer:0,nozzle:0,hose:0,detergent:0,pack:0};
+let mode=0,locked=false,connected=false,soaping=false;
 const power=()=>1+.5*gear.sprayer;
 const widthScale=()=>1+.4*Math.max(0,gear.nozzle-1);
-const nozzleWidth=()=>Math.min(.85,.15*widthScale()*patterns[mode].width);
-const nozzleDepth=()=>.15*widthScale()*patterns[mode].depth;
+const nozzleWidth=()=>Math.min(.85,.15*widthScale()*patterns[mode].width*(soaping?1.5:1));
+const nozzleDepth=()=>.15*widthScale()*patterns[mode].depth*(soaping?1.5:1);
 const streamPower=()=>patterns[mode].force*power()*(connected?1:.8);
 const fullReach=()=>.5*Math.min(1,streamPower());
 function loadGear(){
@@ -1116,6 +1133,7 @@ function loadGear(){
  ledger.completed=[...new Set((Array.isArray(ledger.completed)?ledger.completed:[]).filter(i=>Number.isInteger(i)&&jobs[i-1]))];
  if(!gear.nozzle)mode=0;
  if(!gear.hose)connected=false;
+ if(!gear.detergent)soaping=false;
 }
 function saveLedger(){
  ledger.gear={...gear};
@@ -1128,10 +1146,10 @@ function displayShop(message=''){
  $('storeCash').textContent=money(ledger.cash);
  for(const item in costs){
   const level=gear[item],price=offer(item),button=$(item);
-  $(item+'Level').textContent=level&&item!=='hose'?'Lv. '+level:'';
+  $(item+'Level').textContent=level&&costs[item].length>1?'Lv. '+level:'';
   button.disabled=!price||price>ledger.cash||(item==='pack'&&packLocked());
   button.classList.toggle('owned',!price);
-  button.textContent=price?(level?'Upgrade · ':'Buy · ')+money(price):item==='hose'?'Owned':'Max level';
+  button.textContent=price?(level?'Upgrade · ':'Buy · ')+money(price):costs[item].length===1?'Owned':'Max level';
   button.setAttribute('aria-label',button.closest('article').querySelector('h3').textContent+' · '+button.textContent);
  }
  $('packInfo').textContent=packLocked()?ledger.completed.length+' of 70 different paid jobs completed.':gear.pack===3?'65 seconds of flight. Press F to fly.':'Press F to fly for '+[20,40,65][gear.pack]+' seconds. Glide down safely when fuel runs out.';
@@ -1168,6 +1186,7 @@ function buy(item){
  }
  flight.fuel+=capacity()-oldCapacity;fuelUI();equipmentUI();updateAvailability();
  displayShop(item==='pack'?'Jet pack fitted. Press F to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
+  item==='detergent'?'Detergent fitted. Use T on concrete with oil or tyre marks.':
   item==='nozzle'?'Nozzle fitted. Press N to change the spray.':
   gear.sprayer===2?'Sprayer upgraded. Press L to lock the spray.':'Power sprayer fitted.');
 }
@@ -1195,9 +1214,17 @@ function setLock(value){
 }
 function toolLabel(){
  const name=patterns[mode].name;
- $('tool').textContent=scraping?'Hand scraper':(mode?name:'Round nozzle')+(locked?' · Locked':'');
+ $('tool').textContent=scraping?'Hand scraper':soaping?'Detergent · T to rinse':(mode?name:'Round nozzle')+(locked?' · Locked':'');
 }
 function equipmentUI(){
+ const toggle=$('soap');
+ toggle.hidden=!gear.detergent||!stubborn;
+ toggle.disabled=scraping;
+ toggle.classList.toggle('on',soaping);
+ toggle.setAttribute('aria-pressed',String(soaping));
+ toggle.firstElementChild.textContent=soaping?'Rinse':'Detergent';
+ stream.material.color.setHex(soaping?0x91ffcd:0xbce9ff);
+ $('gum').textContent=site.dirt+(stubborn&&!gear.detergent?' · Detergent in Store':'');
  $('nozzleMode').hidden=!gear.nozzle;
  $('nozzleMode').firstElementChild.textContent=patterns[mode].name;
  $('nozzleMode').disabled=scraping;
@@ -1207,6 +1234,13 @@ function equipmentUI(){
  selector.material.color.setHex(patterns[mode].color);
  toolLabel();waterUI();lastView='';
 }
+function toggleDetergent(){
+ if(!gear.detergent||!stubborn||scraping||finished||filling)return;
+ setLock(false);lastHit=null;focus=true;soaping=!soaping;
+ equipmentUI();
+ say(soaping?'Spray the stains, then press T to rinse':'Water · Rinse the foam away',1.6);
+}
+$('soap').onclick=toggleDetergent;
 function cycleNozzle(){
  if(!gear.nozzle||scraping||finished)return;
  mode=(mode+1)%patterns.length;lastHit=null;focus=true;equipmentUI();
@@ -1298,7 +1332,7 @@ function aim(dx,dy){
 }
 function swapTool(){
  if(finished||filling||!gums.length)return;
- setLock(false);focus=true;scraping=!scraping;lastHit=null;
+ setLock(false);soaping=false;focus=true;scraping=!scraping;lastHit=null;
  $('swap').classList.toggle('on',scraping);
  $('swap').firstElementChild.textContent=scraping?'Washer':'Scraper';
  $('action').textContent=scraping?'Scrape':'Spray';
@@ -1334,7 +1368,7 @@ function reset(){
  Object.assign(flight,{mode:'ground',fuel:capacity(),lift:0,manual:false});fuelUI();
  Object.assign(player,site.start);
  finished=false;down=false;scraping=false;filling=false;tank=12;lastHit=null;
- sections?.reset();amount.fill(0);damp.fill(0);done=0;workChanged=true;specks.length=0;
+ sections?.reset();soaping=false;foam?.fill(0);amount.fill(0);damp.fill(0);done=0;workChanged=true;specks.length=0;
  keys.clear();mp=highlight=focus=false;noteUntil=0;velocity=stride=0;
  $('action').textContent='Spray';
  for(let p of gums)p.visible=true;
@@ -1403,6 +1437,7 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();if(!e.repeat){if(shop.open)shop.close();else openShop()}return;
  }
  if(finished||modal.open||board.open||shop.open)return;
+ if(e.code==='KeyT'){e.preventDefault();if(!e.repeat)toggleDetergent();return}
  if(e.code==='KeyF'){e.preventDefault();if(!e.repeat)fly();return}
  if(e.code==='KeyN'||e.code==='KeyL'){
   e.preventDefault();if(!e.repeat){if(e.code==='KeyN')cycleNozzle();else toggleLock()}return;
