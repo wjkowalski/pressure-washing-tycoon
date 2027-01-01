@@ -304,7 +304,7 @@ kbd{font-family:inherit;font-size:.87em;font-weight:600;padding:3px 6px;border:1
 .figures b{color:var(--sun)}
 .accounts{grid-template-columns:repeat(4,1fr)}
 .accounts b{font-size:16px}
-.bizLine,.crewBox{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bizLine{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .bizLine{margin:16px 0;flex-wrap:wrap}
 .bizLine label,.bizLine strong{font-size:17px;font-weight:700}
 #records .bizLine p,#records #advertising p,#records #bizNote{line-height:1.4;margin:4px 0 0;color:#c3d7cd;font-size:13px}
@@ -313,11 +313,13 @@ kbd{font-family:inherit;font-size:.87em;font-weight:600;padding:3px 6px;border:1
 #records #bizNote{font-style:italic}
 #records #advertising button{color:var(--sun);background:#2b4940;min-width:120px}
 #records #advertising span{display:block}
-#records #advertising button:disabled,#records .crewBox button:disabled{opacity:.45}
+#records #advertising button:disabled{opacity:.45}
 #bizRate{color:var(--sun);font:inherit;font-weight:650;background:#1b3028;padding:8px;border-radius:7px;border:1px solid #ffffff35;min-width:146px}
 #bizRate:disabled{opacity:1}
-.crewBox b{min-width:82px;font-size:14px;text-align:center}
-#records .crewBox button{font-size:20px;padding:4px;width:34px}
+#crewOptions{display:grid;gap:9px}
+#records #crewOptions button{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;text-align:left;padding:14px;font-size:15px}
+#crewOptions strong{color:var(--sun)}
+#records #crewPane p{color:#c3d7cd;line-height:1.5}
 #records #bizClose{width:100%;font-size:15px;padding:11px}
 .offer .bid{margin:-4px 18px 13px;color:#c2dcd4;font-weight:500;font-size:14px}
 @media(max-width:550px){

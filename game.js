@@ -708,12 +708,14 @@ function drawWalker(p){
 }
 let careerName='',adSpend=0,leadsWon=[];
 const bestKey='pressure-washing-tycoon.highscores.v1';
-let chosenRate=25,helpers=0,wages=0,equipmentSpend=0,contract;
+let chosenRate=25,wages=0,equipmentSpend=0,contract;
 const rateLimit=()=>25+Math.floor(Math.sqrt(prestige));
-function quote(id){
+const canHire=(id,standing=prestige)=>standing>=50&&jobs[id].area>=50;
+function quote(id,count=0){
+ const helpers=canHire(id)?count:0;
  const rate=Math.min(chosenRate,rateLimit());
  const gross=jobs[id].area*rate,fee=Math.round(gross*helpers*.15);
- return {rate,crew:helpers,gross,fee,net:gross-fee};
+ return {rate,crew:helpers,gross,fee,net:gross-fee,prestigeAtHire:prestige};
 }
 function savedPrestige(data){
  const ids=[...new Set(data.completed||[])].filter(i=>Number.isInteger(i)&&jobs[i]);
@@ -728,7 +730,7 @@ function previousPurchases(){
  return total;
 }
 function career(){
- return {cash,completed:[...completed],...gear,name:careerName,adSpend,leadsWon,prestige,complaints,prestigeModel:2,chosenRate,helpers,wages,equipmentSpend};
+ return {cash,completed:[...completed],...gear,name:careerName,adSpend,leadsWon,prestige,complaints,prestigeModel:2,chosenRate,wages,equipmentSpend};
 }
 function applyCareer(data){
  adSpend=data.adSpend||0;leadsWon=data.leadsWon||[];
@@ -738,7 +740,7 @@ function applyCareer(data){
  for(const n of data.completed||[])if(Number.isInteger(n)&&jobs[n])completed.add(n);
  prestige=savedPrestige(data);complaints=data.complaints||0;
  chosenRate=clamp(data.chosenRate||25,25,rateLimit());
- helpers=clamp(data.helpers||0,0,2);wages=data.wages||0;
+ wages=data.wages||0;
  equipmentSpend=data.equipmentSpend??previousPurchases();
 }
 try{
@@ -827,10 +829,10 @@ function drawBusiness(){
  for(let i=25;i<=limit;i++)rate.add(new Option(money(i)+' / m²',i));
  rate.value=chosenRate;rate.disabled=limit===25;
  $('rateHint').textContent='Up to '+money(limit)+' / m².'+(limit<25+Math.floor(Math.sqrt(totalPrestige))?' Next raise at '+((limit-24)**2).toLocaleString('en-US')+' prestige.':'');
- $('crewCount').textContent=helpers===0?'Solo':helpers+' helper'+(helpers===1?'':'s');
- $('hire').disabled=helpers===2;$('dismissHelper').disabled=!helpers;
+ $('crewHint').textContent=prestige<50?'Unlock at 50 prestige · '+(50-prestige)+' to go. Jobs must be at least 50 m².':
+  'Choose up to two helpers when taking a job of 50 m² or more. Each earns 15%.';
  $('bizClose').textContent=$('board').hidden?'Back to job':'See offers';
- $('bizNote').textContent=ready&&!finished?'Current job stays at '+money(contract.rate)+' / m²'+(contract.crew?' with '+contract.crew+(contract.crew===1?' helper':' helpers'):' solo')+'. Changes apply to your next job.':'Your rate and crew apply when you take a job.';
+ $('bizNote').textContent=ready&&!finished?'Current job stays at '+money(contract.rate)+' / m²'+(contract.crew?' with '+contract.crew+(contract.crew===1?' helper':' helpers'):' solo')+'. Changes apply to your next job.':'Your rate is fixed when you take a job.';
  advertising();
 }
 function changeBusiness(){
@@ -839,8 +841,6 @@ function changeBusiness(){
  drawBusiness();
 }
 $('bizRate').onchange=()=>{chosenRate=Number($('bizRate').value);changeBusiness()};
-$('hire').onclick=()=>{if(helpers<2){helpers++;changeBusiness()}};
-$('dismissHelper').onclick=()=>{if(helpers){helpers--;changeBusiness()}};
 $('bizClose').onclick=()=>closeRecords();
 ads.forEach((ad,i)=>{
  $('ad'+i).onclick=()=>{
@@ -926,16 +926,16 @@ function jobBoard(){
   const b=document.createElement('button');
   b.textContent=(completed.has(id)?'✓ ':'')+String(id+1).padStart(2,'0')+'  '+job.street;
   if(completed.has(id))b.append(part('span',prestigeLabel(prestigeAward(id))));
-  b.disabled=!completed.has(id);b.onclick=()=>startJob(id);
+  b.disabled=!completed.has(id);b.onclick=()=>takeJob(id);
   $('history').append(b);
  });
  for(const id of available()){
   const job=jobs[id],bid=quote(id),offer=document.createElement('button');
   offer.className='offer';offer.dataset.id=id;
   offer.innerHTML='<figure><canvas width="768" height="512" aria-label="Wash area outlined in gold"></canvas></figure>'+
-   '<div class="caption"><strong>'+job.street+'</strong><b>'+money(bid.net)+(bid.crew?' net':'')+'</b></div>'+
+   '<div class="caption"><strong>'+job.street+'</strong><b>'+money(bid.gross)+'</b></div>'+
    '<div class="details"><span>'+job.client+'</span><span class="award">'+prestigeLabel(prestigeAward(id))+'</span></div>'+
-   '<div class="bid">'+areaLabel(job)+' × '+money(bid.rate)+(bid.crew?' − '+money(bid.fee)+' crew':'')+'</div>'+
+   '<div class="bid">'+areaLabel(job)+' × '+money(bid.rate)+(canHire(id)?' · Helpers available':'')+'</div>'+
    '<footer><span>'+locationNames[job.tier]+' · '+job.surface+'<br>'+job.soil+'</span><em></em></footer>';
   if(leadsWon.includes(id)){
    const tag=part('span',leadsWon.length===1?'Flyer referral':'Mailer referral');
@@ -946,14 +946,35 @@ function jobBoard(){
    if(offer.isConnected)drawPreview(offer.querySelector('canvas'),id,preview);
   };
   preview.src=job.art;
-  offer.onclick=()=>startJob(id);
+  offer.onclick=()=>takeJob(id);
   offers.append(offer);
  }
  updateShop();document.title='Pressure Washing Tycoon · Job board';$('board').hidden=false;$('board').scrollTop=0;
 }
+function takeJob(id){
+ if(!eligible(id))return;
+ if(!canHire(id))return startJob(id);
+ const job=jobs[id],options=$('crewOptions');
+ $('crewSummary').textContent=job.street+' · '+areaLabel(job)+' · '+money(quote(id).gross)+' quote';
+ options.replaceChildren();
+ ['Work solo','Hire 1 helper','Hire 2 helpers'].forEach((label,count)=>{
+  const bid=quote(id,count),button=document.createElement('button');
+  button.append(part('span',label),part('strong',money(bid.net)+' take-home'));
+  button.onclick=()=>{
+   wasPaused=false;closeRecords();
+   startJob(id,false,bid);
+  };
+  options.append(button);
+ });
+ openRecords('crew');
+}
 async function startJob(id,legacy=false,accepted=null){
  if(!eligible(id))return;
  ready=false;site=id;contract=accepted||quote(id);oldLayout=legacy;paidBefore=completed.has(id);
+ // Old snapshots can include a standing crew from before the hiring rules.
+ if(contract.crew&&!canHire(id,contract.prestigeAtHire??prestige)){
+  contract={...contract,crew:0,fee:0,net:contract.gross};
+ }
  const job=jobs[id];
  $('game').inert=false;$('board').hidden=true;$('panel').hidden=true;
  $('jobNumber').textContent=(paidBefore?'Replay ':'Job ')+String(id+1).padStart(2,'0')+'  ·  '+money(contract.net)+(contract.crew?' net':'');
@@ -1474,9 +1495,11 @@ function openRecords(scores){
   wasPaused=paused;paused=true;clearInput();inspectDirt(false);
   records.showModal();
  }
- const business=scores==='business';
+ const business=scores==='business',hiring=scores==='crew';
+ $('crewPane').hidden=!hiring;
  records.classList.toggle('business',business);
  $('savePane').hidden=!!scores;$('scorePane').hidden=scores!==true;$('businessPane').hidden=!business;
+ if(hiring){$('recordTitle').textContent='Choose your crew';records.scrollTop=0;return}
  if(business){
   $('recordTitle').textContent=careerName||'My business';
   drawBusiness();records.scrollTop=0;return;

@@ -84,7 +84,7 @@
   <article id="packCard" hidden><svg viewBox="0 0 32 32"><path d="M4 21V9l4-6 4 6v12zm16 0V9l4-6 4 6v12ZM8 24v5m16-5v5M12 10h8v9h-8Z"/></svg><strong>Jet pack</strong><p id="packInfo">20 seconds of flight</p><button id="pack"></button></article>
  </div>
  <details id="log"><summary id="logTitle"></summary><div id="history"></div></details>
- <p id="campaignNote">Higher prestige attracts new clients. Open Business to set rates, hire and advertise. Select a completed contract to replay it for cash. The jet pack unlocks after 70 contracts.</p>
+ <p id="campaignNote">Higher prestige attracts new clients. Open Business to set rates and advertise. Hiring requires 50 prestige and a job of at least 50 m². Select a completed contract to replay it for cash. The jet pack unlocks after 70 contracts.</p>
  <div id="storageNotice" role="status" hidden>Local saving is unavailable. Purchases last until you close or reload this page.</div>
 </div></section>
 <dialog id="records" aria-labelledby="recordTitle">
@@ -92,6 +92,11 @@
   <div><small>Pressure Washing Tycoon</small><h2 id="recordTitle">Saved games</h2></div>
   <button id="closeRecords" aria-label="Close">×</button>
  </div>
+ <section id="crewPane" hidden>
+  <p id="crewSummary"></p>
+  <div id="crewOptions"></div>
+  <p>Helpers wash while you spray. Each earns 15% of this job.</p>
+ </section>
  <section id="businessPane" hidden>
   <div class="figures">
    <div>Balance<b id="bizCash"></b></div>
@@ -104,12 +109,7 @@
   </div>
   <p id="demandInfo" role="status"></p>
   <div class="bizLine">
-   <div><strong>Hire helpers</strong><p>Hire up to two. Each washes while you spray<br>and takes 15% of the quote.</p></div>
-   <div class="crewBox">
-    <button id="dismissHelper" aria-label="Release one helper">−</button>
-    <b id="crewCount" aria-live="polite"></b>
-    <button id="hire" aria-label="Hire one helper">+</button>
-   </div>
+   <div><strong>Helpers</strong><p id="crewHint"></p></div>
   </div>
   <p id="bizNote"></p>
  <section id="advertising">

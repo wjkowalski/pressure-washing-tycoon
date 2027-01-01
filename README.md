@@ -39,7 +39,7 @@ Open **Business** on the left or on the job board. Check your balance, prestige,
 
 A higher quote can cost you customers. For example, at 1 prestige, $25 per square metre attracts up to two regular offers and two more through advertising. At $26 those numbers drop to one each. At 4 prestige, $26 attracts the full group again. Business shows the current offer counts and how far to lower your rate to restore demand. Paid leads that decline a higher price return if you lower it before the campaign ends.
 
-Hire up to two helpers. They wash while you spray and leave the gum to you. Each earns 15% of the quote, with the total rounded to the nearest dollar. The board shows your take-home pay. Your crew and rate stay fixed after you accept a job, including when you save and reload.
+Hiring requires both 50 prestige and a contract of at least 50 square metres. When you select an eligible job, choose to work solo or hire one or two helpers. The options show your take-home pay. Each helper washes while you spray, leaves gum to you and earns 15% of the quote. The total fee rounds to the nearest dollar. Your rate and crew stay fixed on that job, including when you save and reload. Smaller jobs are always solo. Older saves no longer carry a standing crew into future contracts.
 
 Prestige rewards area, location and difficulty. The game takes the square root of the area divided by four, multiplies it by the location and difficulty factors and rounds to the nearest point. Ortiz Bodega earns 1 point, Skyline Plaza earns 102 and Giza earns 992. Older careers automatically receive the new points with past splash penalties deducted. Submit your updated score to refresh your public entry.
 
