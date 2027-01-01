@@ -1,7 +1,7 @@
-import {floorBand} from './campaign.js';
-import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js';
-import {landmark} from './locations.js';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js';
+import {floorBand} from './campaign.js?v=fcfee4f';
+import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=fcfee4f';
+import {landmark} from './locations.js?v=fcfee4f';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=fcfee4f';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
