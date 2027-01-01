@@ -4,7 +4,9 @@
 
 Start outside Ortiz Bodega with a backpack of water, a round nozzle and a scraper. Wash the sidewalk and scrape off all five pieces of gum to earn $100 for four square metres. An adjustable nozzle, stronger sprayer or hose costs $75 each. Work your way through 100 contracts to the Great Pyramid of Giza.
 
-Each contract has its own footprint and area. Later contracts take more passes with the same nozzle. The game compresses real-world distances so even the largest sites fit on screen. Hold H to see the remaining dirt around curves, pools and planting beds. Older named saves keep the original surface for the job in progress.
+Jobs 2 through 94 use individual photographic scenes with hand-traced washing boundaries. Follow a sidewalk around a whole building, clear a strip mall parking lot around the trees, wash a school bus loop or work your way along a pier. The gold job previews, dirt, completion meter and missed-spot highlight all use the same site boundary. Hold H to find the last patches. Older named saves keep their original layout until that job ends.
+
+On the job board, the highlighted areas share a common scale across the current offers. Twice the quoted area means twice the highlighted area. Starting views use a shared working scale within the zoom range. The camera steps back as sites grow. The scale bar shows approximate game metres at the current zoom. Press 0 for the whole site.
 
 ## Controls
 
