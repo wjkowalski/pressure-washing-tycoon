@@ -127,7 +127,7 @@ function plans(n){
   case 18:return slab(9,15.8);
   case 19:return [band(oval(8,4.6),[oval(5.25,2.5)])];
   case 20:return [band(box(8,9),row(3,2.38,x=>box(1.24,6.85,x,0)))];
-  case 21:return [band(cut(5.2,5,.89),twins(s=>box(2,3.75,2.28*s,-1)))];
+  case 21:return [band(cut(5.2,5,.89),twins(s=>box(2.1,4.25,2.28*s,-1)))];
   case 22:return [band([[-6,-4],[6,-4],[6,1],[7.7,4],[-7.7,4],[-6,1]])];
   case 23:return [band(cut(6.5,5.8,1.2),[oval(1.25,1.25,-4,-3)])];
   case 24:return slab(6,12,[box(.46,9)]);

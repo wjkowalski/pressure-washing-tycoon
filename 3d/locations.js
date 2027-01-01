@@ -14,7 +14,10 @@ export function landmark(env){
  const sun=desert?0xe7c599:snow?0xcce1ee:water?0xbcdbe9:indoors?0x555960:0xc5deec;
  scene.background.setHex(sun);scene.fog.color.setHex(sun);
  if(n>40)scene.fog.density*=.49;
- const base=water?sea:desert?sand:snow?ice:park?lawn:indoors?0x57493f:road;
+ // Paved parking and runway surfaces end at verges or gravel, never a
+ // second sheet of unwashable asphalt continuing beneath the same markings.
+ const verge=has(14,44,47,49,73,95);
+ const base=water?sea:desert?sand:snow?ice:indoors?0x57493f:park||verge?lawn:road;
  if(base.isMaterial)base.map.repeat.set(yard/2,yard/2);
  const groundY=water?-.52:-.025;
  box(base,x,groundY-.16,z,2*yard,.32,2*yard);
@@ -30,12 +33,64 @@ export function landmark(env){
   // Short retaining sides under stairs, islands and elevated decks.
   for(const band of site.bands){
    const deep=band.y-groundY;
-   if(deep<.04)continue;
+   if(deep<=0)continue;
    for(const loop of [band.outer,...band.holes])for(let i=0;i<loop.length;i++){
     const [a,u]=loop[i],[c,v]=loop[(i+1)%loop.length];
-    box(water?steel:0x9f8e7a,(a+c)/2,(band.y+groundY)/2,(u+v)/2,Math.hypot(a-c,u-v),deep,.009,0,-Math.atan2(v-u,c-a));
+    box(water?steel:0x9f8e7a,(a+c)/2,(band.y+groundY)/2,(u+v)/2,Math.hypot(a-c,u-v),deep,.005,0,-Math.atan2(v-u,c-a));
    }
   }
+ }
+ // Fill every cutout to the exact outline of the island, pedestal, drain
+ // or pool it represents. Tiered seating already fills the next ring.
+ function insert(loop,col,y){
+  const path=new T.Shape(loop.map(([a,c])=>new T.Vector2(a,-c)));
+  const g=new T.ExtrudeGeometry(path,{depth:y-groundY+.01,bevelEnabled:false});
+  g.rotateX(-pi/2);
+  const m=new T.Mesh(g,new T.MeshStandardMaterial({color:col,roughness:.82}));
+  m.position.y=groundY-.01;m.receiveShadow=true;scene.add(m);
+ }
+ const plan=site.bands[0];
+ if(!site.elevated&&site.bands.length===1){
+  for(const hole of plan.holes){
+   if(has(17,34,71))insert(hole,0x22a1bc,-.012);
+   else if(has(13,14,19,48,75,84))insert(hole,0x678040,.028);
+   else if(has(21,24,42,58,59,89))insert(hole,0x303536,.009);
+   else if(n===40)insert(hole,ice,.036);
+   else if(n===28){
+    const [a,c]=hole.reduce(([x,z],[u,v])=>[x+u/hole.length,z+v/hole.length],[0,0]);
+    const R=Math.abs(hole[0][0]-a);
+    pole(wood,a,.71,c,R,1.42);for(const y of [.21,1.16])pole(coal,a,y,c,R,.085);
+   }else insert(hole,has(20,25,69)?0x72563d:has(47,50,51,55,62,80)?steel:0x978977,.084);
+  }
+ }
+ // Offset each run outwards. This leaves the full surface accessible and
+ // puts curbs, gutters and foundation courses on the other side of the joint.
+ function edgeRun(loop,width,height,color,opening=()=>false){
+  const winding=Math.sign(T.ShapeUtils.area(loop.map(([u,v])=>new T.Vector2(u,v))));
+  for(let i=0;i<loop.length;i++){
+   const [a,c]=loop[i],[A,C]=loop[(i+1)%loop.length],dx=A-a,dz=C-c,len=Math.hypot(dx,dz);
+   if(!len||opening(a,c,A,C))continue;
+   const off=winding*width/(2*len);
+   box(color,(a+A)/2+dz*off,(height+groundY)/2,(c+C)/2-dx*off,len,height-groundY,width,0,-Math.atan2(dz,dx));
+  }
+ }
+ if(!site.elevated&&site.bands.length===1){
+  const street=(a,c,A,C)=>c===b&&C===b;
+  const ends=(a,c,A,C)=>c===C&&(c===b||c===t);
+  if(has(14,19,47,53))edgeRun(plan.outer,.18,.096,0xb5ad9e,street);
+  if(has(14,19,47)){
+   box(road,x,-.038,b+4,w+8,.076,8);
+   if(n===14||n===47){
+    // A single driveway opening interrupts the street curb.
+    const limit=plan.outer.find(p=>p[1]===b)[0],entry=Math.min(3,limit*.55);
+    for(const dir of sides)box(0xb5ad9e,dir*(limit+entry)/2,.036,b+.09,limit-entry,.122,.18);
+    box(steel,0,.003,b+.08,entry*2,.008,.16);
+   }
+  }
+  if(has(21,22,24,35,49))edgeRun(plan.outer,.17,.012,steel,ends);
+  if(has(16,27,28,40,55,58,69))edgeRun(plan.outer,n===16?.25:.14,n===16?.035:.19,n===16?coal:brick,street);
+  if(has(12,23,25,26,37,41,64,72,78,79,86,87,91,93,94))edgeRun(plan.outer,.16,.075,0xa19277,street);
+  if(has(43,52,57,74,81,89))edgeRun(plan.outer,.23,.049,steel,ends);
  }
  geo.cone=new T.CylinderGeometry(0,1,1,24);
  geo.arch=new T.TorusGeometry(1,.055,6,32);
@@ -131,8 +186,9 @@ export function landmark(env){
   for(let i=0;i<4;i++)box(0x181d1c,a,y+h*(.16+i*.217),c+C*.503,A*.77,h*.017,.012);
  }
  function crossbar(a,y,c,size){
-  box(steel,a,y,c,size,.09*size,.068*size);
-  for(const u of sides)box(steel,a+u*.46*size,y/2,c,.07*size,y,.074*size);
+  const beam=Math.min(.36,.07*size);
+  box(steel,a,y,c,size,beam*1.25,beam);
+  for(const u of sides)box(steel,a+u*(size-beam)/2,y/2,c,beam,y,beam);
  }
  function container(a,c,A,C){
   for(let i=0;i<3;i++)crate(a,c,A*.91,C*.935,A*.64,[rust,navy,0x648066][(i+n)%3],i*A*.65);
@@ -166,7 +222,10 @@ export function landmark(env){
  }
  function terminal(title){
   const col=n%2?red:navy;
-  row(3,(i,j)=>shop(i*w*.38,edge,w*.38,j===1?title:['CAFE','', 'MARKET'][j],col,j===1?'#173844':'#8f4725'));
+  const width=plan.outer.filter(p=>p[1]===t).reduce((m,[a])=>Math.max(m,Math.abs(a)),0)*2;
+  const bay=width/3,threshold=n===32?edge:t-.20;
+  row(3,(i,j)=>shop(i*bay,threshold,bay,j===1?title:['CAFE','', 'MARKET'][j],col,j===1?'#173844':'#8f4725'));
+  if(n!==32)box(coal,0,.025,t-.10,width,.06,.20);
  }
  if(n===11){
   for(const side of sides)for(const j of [-1,1])bush(side*(w/2+.424),j*1.55,.422,0xf8c66a);
@@ -196,10 +255,14 @@ export function landmark(env){
   }else for(const dir of sides)crossbar(dir*(r+1),2.61,-2,1.56);
  }
  if(n===14){terminal('HIGHWAY PLAZA');for(const [a,c,A,D] of holes){box(lawn,a,0,c,A*.97,.069,D*.96);tree(a,c,.68)}
-  for(const dir of sides)car(dir*(r+1.48),0,dir===1?red:navy);
+  for(const dir of sides){
+   box(road,dir*(r+1.49),-.034,b-2.38,2.54,.067,4.76);
+   car(dir*(r+1.48),b-2.38,dir===1?red:navy);
+  }
  }
  if(n===15){
-  shop(0,edge,w,'REGENT',red,'#83211a',top);
+  shop(0,t-.20,w,'REGENT',red,'#83211a',top);
+  box(coal,0,top/2,t-.10,w,top,.20);
   box(0xebc679,0,top+3.3,t-1.04,w*.91,1.21,1.83);
   mark('REGENT   •   TONIGHT',0,top+3.3,t-.11,1.62,'#6d1e18');
   row(21,j=>orb(0xfff1ad,j*w*.042,top+2.76,t-.081,.054));
@@ -217,7 +280,7 @@ export function landmark(env){
  }
  if(has(17,34,71,86)){
   if(holes.length){
-   const [a,c,A,D]=holes[0];item('pole',0x22a1bc,a,-.065,c,A*.495,.082,D*.495);
+   const [a,c,A,D]=holes[0];
    for(const u of sides)pole(steel,a+u*.31,.44,c+D*.48,.033,.97);
   }
   if(n!==86)for(const side of sides)row(3,j=>parasol(side*(r+1.51*k),j*d*.33,k));
@@ -246,13 +309,15 @@ export function landmark(env){
  }
  if(n===21||n===22||n===24){
   const bays=n===22?3:2;
-  wall(brick,0,t-3,w+2,3,4.9);
-  row(bays,i=>garage(i*(w/bays),t-1.51,w/bays*.84));
-  mark(n===22?'FIRE STATION 42':site.name.toUpperCase(),0,3.53,t-1.3,1.35,'#752d23');
+  const face=plan.outer[1][0]-plan.outer[0][0];
+  wall(brick,0,t-1.73,w+2,3,4.9);
+  row(bays,i=>garage(i*(face/bays),t-.224,face/bays*.84));
+  box(coal,0,.025,t-.1,face,.055,.2);
+  mark(n===22?'FIRE STATION 42':site.name.toUpperCase(),0,3.53,t-.01,1.35,'#752d23');
   for(const u of sides)bollard(u*(r+.58),0);
-  if(n===21)for(const [a,c,A,D] of holes){car(a,c,red);block(a,c,A*.75,D*.8)}
+  if(n===21)for(const [a,c,A,D] of holes){car(a,c,red);block(a,c,A,D)}
   if(n===22){truck(r+1.91,0);box(bone,r+1.91,3.22,0,.93,.155,6.26)}
-  if(n===24){box(coal,0,-.01,0,holes[0][2],.014,holes[0][3]);row(3,j=>crossbar(0,3.69,j*d*.35,w+.7))}
+  if(n===24){row(3,j=>crossbar(0,3.69,j*d*.35,w+1.1))}
  }
  if(has(25,26,27,28,32)){
   if(n===25)for(const [a,c,A,D] of holes){
@@ -325,11 +390,11 @@ export function landmark(env){
   pole(bone,a,H*.44,c,.041*H,.88*H);
   cone(bone,a,H*.93,c,.041*H,.14*H);
   for(const f of [.13,.646,.75])pole(coal,a,H*f,c,.0417*H,H*.043);
-  const tx=a+H*.127;
+  const tx=a+H*.103;
   box(steel,tx,H*.427,c,H*.069,H*.86,H*.069);
   row(6,(i,j)=>box(rust,tx-H*.063,(j+1)*H*.129,c,.149*H,.015*H,.082*H));
  }
- if(n===35){home(0,edge,10,6,0x986843);row(5,j=>tree(j*2.6,-d*.64,1.25));mark('ALPINE LODGE',0,2.45,edge+.31)}
+ if(n===35){home(0,t-.2,10,6,0x986843);box(wood,0,.025,t-.1,10,.055,.2);row(5,j=>tree(j*2.6,-d*.64,1.25));mark('ALPINE LODGE',0,2.45,t+.11)}
  if(n===36||n===84)stadium();
  if(n===37){const A=holes[0][2];for(let j=0;j<4;j++)item('arch',j%2?rust:gold,0,A*.57,0,A*.442,A*.442,A*.43,j*.56,j*.942,.34);hall('modern')}
  if(n===38){fountainTree();hall('temple');row(6,j=>tree(w*.27+j*w*.04,z+d*.28,1.21))}
@@ -340,8 +405,7 @@ export function landmark(env){
  }
  if(n===40||n===84||n===82){
   const [a,c,A,D]=holes[0];
-  if(n===40)box(ice,a,.031,c,A*.853,.081,D*.887);
-  else item('pole',n===82?sand:lawn,a,.032,c,A*.495,.11,D*.49);
+  if(n===82)item('pole',sand,a,.032,c,A*.495,.11,D*.49);
   row(54,(_,j)=>{
    const angle=pi*2*j/54,C=Math.cos(angle),S=Math.sin(angle);
    const px=a+A*.44*C,pz=c+D*.442*S,H=n===82?6:1.08;
@@ -366,7 +430,7 @@ export function landmark(env){
   if(n!==43)train(r+1.72*k);
   for(const [a,c,A,D] of holes)crossbar(a,4.68,c,A*.72);
   mark(site.name.toUpperCase(),0,3.15,edge,k);
-  row(5,j=>crossbar(0,5,j*d*.217,w+1.5));box(roof,0,5.37,0,w+2,.14,d*.99);
+  row(5,j=>crossbar(x,5,j*d*.217,w+1.5));box(roof,x,5.37,0,w+2,.14,d*.99);
  }
  if(has(44,73,88,95)){
   const K=Math.min(5,w/18);
@@ -414,7 +478,7 @@ export function landmark(env){
   if(n===58)for(let i=0;i<5;i++)box(i%2?0xfe721c:coal,0,.65,i*3-6,holes[0][2]*.75,1.46,2.89);
   slant(steel,[side*(r+3.51),6,t],[side*(r+3.51),6,b],1);
  }
- if(n===59)ship(0,0,holes[0][3]*.189);
+ if(n===59)ship(0,0,Math.min(holes[0][2]*.35,holes[0][3]*.15));
  if(n===60){row(13,j=>box(concrete,j*w*.079,1.76,t-2,3.27,3.69,3.1));waterLine()}
  if(n===63){tank(r+7,0,6,15,rust);waterLine()}
  if(n===64||n===93){
@@ -442,10 +506,10 @@ export function landmark(env){
  if(n===74||n===81){
   const color=n===81?rust:steel,h=w*(n===81?3.6:1.85);
   for(const u of sides){
-   const a=u*(r+.53);box(color,a,.68,0,.289,1.42,d);
+   const a=u*(r+w*.044+.04);box(color,u*(r+.145),.68,0,.289,1.42,d);
    for(const v of sides){
     box(color,a,h*.44,v*d*.28,w*.088,h*1.135,w*.14);
-    row(3,(_,j)=>box(color,0,h*(.4+.23*j),v*d*.28,w+.95,h*.051,w*.079));
+    row(3,(_,j)=>box(color,0,h*(.4+.23*j),v*d*.28,2*Math.abs(a),h*.051,w*.079));
    }
    const line=q=>[a,h*(.26+.71*Math.sin(q*pi/.56)**2),q*d];
    row(64,j=>{slant(color,line(j/64-.008),line(j/64+.008),.28);if(Math.floor(j)%2===0)slant(color,[a,1,j*d/64],line(j/64),.112)});
@@ -510,6 +574,20 @@ export function landmark(env){
   hall('temple',true);
  }
  if(n===94)for(const [a,c,A] of holes)column(a,c,A*3.49,sand);
+ if(has(96,97)){
+  // Return the sides of the dam and bow from the exact washable face.
+  const rim=plan.outer.map(([px,pz])=>pose(site,px,pz));
+  const depth=n===96?d*.55:d*.46;
+  const verts=[];
+  rim.forEach((p,i)=>{
+   const q=rim[(i+1)%rim.length],back=([a,h,c])=>[a,h,c-depth];
+   verts.push(...p,...q,...back(q),...p,...back(q),...back(p));
+  });
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.computeVertexNormals();
+  const surround=new T.Mesh(g,new T.MeshStandardMaterial({color:n===96?0x897f6e:navy,side:T.DoubleSide}));
+  surround.receiveShadow=true;scene.add(surround);
+ }
  if(n===96){
   for(const side of sides)row(6,j=>item('leaf',0x856954,side*(r+35),17,j*52,57,74+fixed()*90,68));
   for(const u of sides)tank(u*w*.32,b-76,13,218,concrete);

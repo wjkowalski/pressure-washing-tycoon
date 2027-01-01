@@ -213,6 +213,9 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   const tex=new T.DataTexture(data,size,size,T.RedFormat);
   tex.magFilter=tex.minFilter=T.LinearFilter;tex.needsUpdate=true;return tex;
  }
+ // Cleaning snaps from 242 to 255. Reserve 254 for the outside of a cut
+ // so filtering a washed edge never samples unremovable dirt beyond it.
+ const outside=254;
  const untouched=mask(new Uint8Array(1),1);
  function material(tex,section){
   const m=new T.MeshStandardMaterial({map:clean,roughness:.83});
@@ -241,7 +244,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    diffuseColor.rgb=mix(soil,rinsed,smoothstep(0.,1.,f));
    float bubbles=texture2D(foamMask,localUV).r*(.78+g*.22)*(1.-smoothstep(.25,1.,f));
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.53,.92,.83),bubbles);
-   if(inspect>.5&&f<.997)diffuseColor.rgb=vec3(1.1,.018,.155);
+   if(inspect>.5&&f<.995)diffuseColor.rgb=vec3(1.1,.018,.155);
    `);
   };
   return m;
@@ -275,7 +278,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   // Reserve one byte value for points outside the contract.
   let pixels=0;
   for(let i=0;i<s.values.length;i++){
-   if(alpha[4*i+3]<128)s.values[i]=1;
+   if(alpha[4*i+3]<128)s.values[i]=outside;
    else pixels++;
   }
   s.weight=s.measure*ppm*ppm/Math.max(1,pixels);
@@ -287,7 +290,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   if(!s)return 0;
   if(!s.values)prepare(s);
   const k=x%res+(z%res)*res,old=s.values[k];
-  if(old===1||old===255)return 0;
+  if(old===outside||old===255)return 0;
   if(s.foam){
    const applied=s.foam.image.data;
    if(foamFalloff){
@@ -319,7 +322,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    if(s.dirty){
     const preview=s.preview.createImageData(64,64),stride=res/64;
     for(let j=0;j<res;j++)for(let i=0;i<res;i++){
-     const p=s.values[i+j*res];if(p===1)continue;
+     const p=s.values[i+j*res];if(p===outside)continue;
      const k=4*(Math.floor(i/stride)+64*Math.floor(j/stride));
      if(preview.data[k]!==255)preview.data.set(p<255?[255,65,117,255]:[86,118,106,255],k);
     }
