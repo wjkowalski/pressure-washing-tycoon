@@ -1,7 +1,7 @@
-import {floorBand} from './campaign.js?v=d33d829';
-import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=d33d829';
-import {landmark} from './locations.js?v=d33d829';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=d33d829';
+import {floorBand} from './campaign.js?v=c809850';
+import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=c809850';
+import {landmark} from './locations.js?v=c809850';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=c809850';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1024,7 +1024,48 @@ function particles(dt){
  mistGeo.setDrawRange(0,count);
 }
 
-// Filtered airflow, surface splash and a low electric motor. No audio files.
+// The music is mixed quietly in the export, independently of the tool effects.
+const track=$('soundtrack'),musicButton=$('music');
+const musicKey='pwt.3d.music',timeKey='pwt.3d.musicTime';
+let musicOn=true,musicStarted=false;
+try{
+ musicOn=localStorage.getItem(musicKey)!=='off';
+ const time=Number(sessionStorage.getItem(timeKey));
+ if(time>0)track.addEventListener('loadedmetadata',()=>{track.currentTime=time%track.duration},{once:true});
+}catch{}
+function musicUI(){
+ musicButton.setAttribute('aria-pressed',String(musicOn));
+ musicButton.querySelector('span').textContent=musicOn?'On':'Off';
+ musicButton.title=musicOn?'Mute music':'Play music';
+}
+function startMusic(e){
+ if(!musicOn||document.hidden||!track.paused||musicButton.contains(e?.target))return;
+ musicStarted=true;
+ track.play().catch(error=>{
+  if(error.name==='AbortError')return;
+  musicStarted=false;
+  if(track.error){musicOn=false;musicUI();musicButton.title='Music unavailable'}
+ });
+}
+musicButton.onclick=()=>{
+ musicOn=!musicOn;
+ try{localStorage.setItem(musicKey,musicOn?'on':'off')}catch{}
+ if(musicOn)startMusic();else track.pause();
+ musicUI();play.focus({preventScroll:true});
+};
+musicUI();
+document.addEventListener('pointerdown',startMusic);
+document.addEventListener('keydown',e=>{if(!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey)startMusic(e)});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)track.pause();
+ else if(musicStarted)startMusic();
+});
+addEventListener('pagehide',()=>{
+ if(track.readyState)try{sessionStorage.setItem(timeKey,String(track.currentTime))}catch{}
+ track.pause();
+});
+
+// Filtered airflow, surface splash and a low electric motor.
 let ac,master,air,impact,pump,filter,fizz,enabled=true,lastAudio=0,voice='';
 function soundInit(){
  if(!enabled)return;
@@ -1086,7 +1127,7 @@ function sound(on,dirt,speed){
 }
 $('audio').onclick=()=>{
  enabled=!enabled;$('audio').setAttribute('aria-pressed',String(enabled));
- $('audio').title=enabled?'Mute sound':'Enable sound';
+ $('audio').title=enabled?'Mute effects':'Enable effects';
  $('audio').querySelector('span').textContent=enabled?'On':'Off';if(enabled)soundInit();
  if(master)level(master,enabled?.55:0,.03);
  play.focus({preventScroll:true});

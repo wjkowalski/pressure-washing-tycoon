@@ -22,6 +22,8 @@ kbd{font-family:inherit;font-size:12px;font-weight:620;letter-spacing:.02em;min-
 #price{display:flex;justify-content:space-between;color:var(--gold);align-items:baseline;padding-top:12px;border-top:1px solid var(--edge);font-size:20px;font-weight:700;letter-spacing:-.02em}
 #footer{margin-top:auto}
 #footer button{font-size:13px;color:#d6e1da}
+#footer button[aria-pressed="true"] span{color:#aaffd2}
+#footer button:hover{color:var(--gold)}
 main{position:relative;isolation:isolate;min-width:0;min-height:0;background:radial-gradient(#394a45,#162420)}
 #play,main:after{position:absolute;inset:0;width:100%;height:100%}
 main:after{content:"";z-index:1;pointer-events:none;background:linear-gradient(180deg,#07120fee,#07120f75 9%,transparent 23%,transparent 78%,#07120f77),radial-gradient(ellipse at center,transparent 55%,#07120f3d)}
@@ -148,7 +150,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 #saves button:disabled{background:#ffffff18;color:white}
 @media(max-height:850px){
  aside{gap:8px;padding-block:12px}.group{gap:4px;padding-top:6px}
- #footer{display:flex;gap:8px;justify-content:space-between}
+ #footer{gap:5px}
  #footer button{font-size:12px}
  #price{padding-top:5px}#totals{margin-top:0;gap:1px}
  .links{gap:4px}#store,#browse,#saveGames{padding-block:4px}
@@ -197,7 +199,9 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <div class="links"><button id="store" data-store>Store <kbd>B</kbd></button>
 <button id="browse">Job board <kbd>J</kbd></button>
 <button id="saveGames" data-saves>Save / Load <span aria-hidden="true">↗</span></button></div>
-<div id="footer" class="group"><button id="audio" aria-pressed="true">Sound <span>On</span></button>
+<div id="footer" class="group">
+<div class="line"><button id="audio" title="Mute effects" aria-pressed="true">Effects <span>On</span></button>
+<button id="music" title="Mute music" aria-pressed="true">Music <span>On</span></button></div>
 <button id="restart">Restart job <span>↻</span></button></div>
 </aside>
 <main>
@@ -239,7 +243,8 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </dialog>
 <dialog id="board"><div id="boardTop"><div><h2>Job board</h2><b id="boardPrestige"></b></div><div class="line"><button data-store>Store</button><button id="boardSaves" data-saves>Save / Load</button><button id="back">Back to job</button></div></div><p id="warning"></p><div id="offers"></div></dialog>
 <dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div class="line">Prestige change<b id="change"></b></div><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
+<audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=d33d829"></script>
+<script type="module" src="./game.js?v=c809850"></script>
 </body>
 </html>
