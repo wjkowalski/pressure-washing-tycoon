@@ -7,7 +7,7 @@ const play=$('play'),screenInk=play.getContext('2d'),marks=$('marks').getContext
 const yard=$('surround'),lance=new Image(),photo=new Image();
 let yardX,yardY,yardW,yardH,site=0;
 lance.src=assetPath('lance');
-function footprint(i,y){
+function footprint(i,y,grid=lot){
  const t=(y-130)/841;
  if(i===0){
   if(y<292||y>865)return [0,0];
@@ -18,7 +18,7 @@ function footprint(i,y){
  if(i===2)return [369-365*t,1181+350*t];
  if(i===3)return [356-334*t,1191+321*t];
  if(i<94){
-  const {surfaceTop:t0,side,taper}=lot;
+  const {surfaceTop:t0,side,taper}=grid;
   if(y<t0)return [0,0];
   const margin=side+(1-(y-t0)/(971-t0))*taper;
   return [margin,W-margin];
@@ -41,10 +41,11 @@ const palettes={brick:'#b9785b',tile:'#d4cabb',steps:'#dcc5a6',stone:'#caba9a',m
 // Project the same outline for the paving, the dirt layer and collision.
 let oldLayout=false,sitePlan=null,jobScale=1;
 const washable=new Uint8Array(N);
-function projectedPlan(id,top){
+function projectedPlan(id,grid,legacy){
+ const top=grid.surfaceTop;
  const plan=plans[id+1];
- if(oldLayout||!plan)return null;
- const [a,b]=footprint(id,top),[c,d]=footprint(id,971);
+ if(legacy||!plan)return null;
+ const [a,b]=footprint(id,top,grid),[c,d]=footprint(id,971,grid);
  const coordinates=plan.replace(/(-?\d+) (-?\d+)/g,(_,across,down)=>{
   const y=top+(971-top)*down/100;
   const l=a+(c-a)*down/100,r=b+(d-b)*down/100;
@@ -60,7 +61,8 @@ function outline(b,path){
  b.strokeStyle='#d3cbb8';b.lineWidth=6;b.stroke(path);
  b.restore();
 }
-function surround(b,mat,y){
+function surround(b,mat,y,site){
+ const [yardX,,yardW,yardH]=jobs[site].rect;
  const water=mat==='pool'||[28,30,33,66,70,74,85].includes(site);
  const grass=site===1||site===2||['brick','stone','court','tennis','mosaic'].includes(mat);
  const [base,light,dark]=water?['#245666','#7cb7bd','#133b47']:
@@ -87,13 +89,14 @@ function maskPlan(){
  marks.clearRect(0,0,W,H);
 }
 let lot;
-function makeScenery(){
+function makeScenery(yard,photo,site,oldLayout){
+ const [yardX,yardY,yardW,yardH]=jobs[site].rect;
  const b=yard.getContext('2d'),job=jobs[site],mat=job.material;
  yard.width=yardW;yard.height=yardH;
  const surfaceTop=site<4?130:oldLayout?273+site%4*13:Math.round(329-1.43*site);
  const pad=oldLayout?17+site*11%63:Math.round(125-site*1.08);
- lot={surfaceTop,side:pad,taper:mat==='steps'?36:mat==='wood'?202:75+site*37%211};
- sitePlan=projectedPlan(site,surfaceTop);
+ const lot={surfaceTop,side:pad,taper:mat==='steps'?36:mat==='wood'?202:75+site*37%211};
+ const sitePlan=projectedPlan(site,lot,oldLayout);
  seed=41421+site*11;
  if(site<4||site>=94){
   b.drawImage(photo,...job.crop,0,0,yardW,yardH);
@@ -103,7 +106,7 @@ function makeScenery(){
    const cutout=new Path2D();
    const margin=site===1?60:10;
    cutout.moveTo(l-margin,130);cutout.lineTo(r+margin,130);cutout.lineTo(z+margin,971);cutout.lineTo(a-margin,971);cutout.closePath();
-   b.save();b.clip(cutout);surround(b,mat,130);
+   b.save();b.clip(cutout);surround(b,mat,130,site);
    if(site<3){
     // Continue the lawn up to each new stone border.
     const patch=document.createElement('canvas');patch.width=288;patch.height=448;
@@ -119,19 +122,19 @@ function makeScenery(){
    b.drawImage(photo,...job.crop,yardX,yardY,yardW,yardH);
    b.restore();
   }
-  return;
+  return {lot,sitePlan};
  }
  b.save();b.translate(-yardX,-yardY);
  b.fillStyle='#384239';b.fillRect(yardX,yardY,yardW,yardH);
  b.drawImage(photo,...job.crop,yardX,yardY,yardW,surfaceTop-yardY);
  // Lay a perspective grid of individual paving stones, planks, or panels.
- const [l,r]=footprint(site,surfaceTop);
+ const [l,r]=footprint(site,surfaceTop,lot);
  const edge=lot.side;
  const trapezoid=(left,right,base,finish)=>{
   b.beginPath();b.moveTo(left,surfaceTop);b.lineTo(right,surfaceTop);b.lineTo(finish,971);b.lineTo(base,971);b.closePath();
  };
  if(sitePlan){
-  surround(b,mat,surfaceTop);outline(b,sitePlan);
+  surround(b,mat,surfaceTop,site);outline(b,sitePlan);
   b.save();b.clip(sitePlan,'evenodd');
  }else{
   b.fillStyle=mat==='wood'?'#355c67':'#494641';b.fillRect(yardX,surfaceTop,yardW,yardH);
@@ -182,6 +185,7 @@ function makeScenery(){
  b.fillStyle=shade;b.fillRect(0,surfaceTop,W,192);
  b.restore();
  b.fillStyle='#151915';b.fillRect(0,972,W,9);b.restore();
+ return {lot,sitePlan};
 }
 const clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x,rand=Math.random,PI=Math.PI;
 let seed=32772;
@@ -764,6 +768,36 @@ for(const item in gear)$(item).onclick=()=>{
  if($('board').hidden||!price)return;
  cash-=price;gear[item]++;saveGear();updateShop();
 };
+// For the photographic sites, trace the rows the washer can reach.
+function photoOutline(id){
+ const path=new Path2D(),right=[];
+ for(let y=130;y<=971;y++){
+  const [a,b]=footprint(id,y);
+  if(b<=a)continue;
+  if(!right.length)path.moveTo(a,y);else path.lineTo(a,y);
+  right.push([b,y]);
+ }
+ for(let i=right.length-1;i>=0;i--)path.lineTo(...right[i]);
+ path.closePath();return path;
+}
+function drawPreview(canvas,id,photo){
+ const buffer=document.createElement('canvas'),previousSeed=seed;
+ const {sitePlan}=makeScenery(buffer,photo,id,false);
+ seed=previousSeed;
+ const b=canvas.getContext('2d'),[left,top]=jobs[id].rect;
+ b.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
+ b.drawImage(buffer,left,top);
+ buffer.width=0;
+ const path=sitePlan||photoOutline(id);
+ const outside=new Path2D(path);outside.rect(0,0,W,H);
+ b.fillStyle='#03171550';b.fill(outside,'evenodd');
+ b.lineJoin='round';b.strokeStyle='#372a1599';b.lineWidth=13;b.stroke(path);
+ b.strokeStyle='#ffda79';b.lineWidth=7;b.stroke(path);
+}
+const prestigeAward=id=>completed.has(id)?0:1;
+function prestigeLabel(points){
+ return (points?'+'+points:'0')+' prestige '+(points===1?'point':'points');
+}
 function jobBoard(){
  clearInput();ready=false;paused=true;$('game').inert=true;
  const offers=$('offers');offers.replaceChildren();
@@ -774,22 +808,24 @@ function jobBoard(){
  jobs.forEach((job,id)=>{
   const b=document.createElement('button');
   b.textContent=(completed.has(id)?'✓ ':'')+String(id+1).padStart(2,'0')+'  '+job.street;
+  if(completed.has(id))b.append(part('span',prestigeLabel(prestigeAward(id))));
   b.disabled=!completed.has(id);b.onclick=()=>startJob(id);
   $('history').append(b);
  });
  for(const id of available()){
   const job=jobs[id],offer=document.createElement('button');
   offer.className='offer';offer.dataset.id=id;
-  offer.innerHTML='<figure><canvas width="560" height="228"></canvas><div class="caption"><strong>'+job.street+'</strong><b>'+money(job.pay)+'</b></div></figure>'+
-   '<footer><div><b>'+job.client+'</b><span>'+job.surface+' · '+job.soil+'</span><small>'+areaLabel(job)+'</small></div><em></em></footer>';
+  offer.innerHTML='<figure><canvas width="768" height="512" aria-label="Wash area outlined in gold"></canvas></figure>'+
+   '<div class="caption"><strong>'+job.street+'</strong><b>'+money(job.pay)+'</b></div>'+
+   '<div class="details"><span>'+job.client+'</span><span class="award">'+prestigeLabel(prestigeAward(id))+'</span></div>'+
+   '<footer><span>'+job.surface+' · '+areaLabel(job)+'<br>'+job.soil+'</span><em></em></footer>';
   if(leadsWon.includes(id)){
    const tag=part('span',leadsWon.length===1?'Flyer referral':'Mailer referral');
    tag.className='referral';offer.querySelector('figure').append(tag);
   }
   const preview=new Image();
   preview.onload=()=>{
-   const [x,y,w,h]=job.crop,r=Math.min(h,w*228/560);
-   offer.querySelector('canvas').getContext('2d').drawImage(preview,x,y+(h-r)*.33,w,r,0,0,560,228);
+   if(offer.isConnected)drawPreview(offer.querySelector('canvas'),id,preview);
   };
   preview.src=job.art;
   offer.onclick=()=>startJob(id);
@@ -813,7 +849,8 @@ async function startJob(id,legacy=false){
  if(job.tap)$('line').style.transform='translate('+(job.tap[0]-1317)/W*100+'%,'+(job.tap[1]-116)/H*100+'%)';
  try{
   photo.src=job.art;await Promise.all([photo.decode(),lance.decode()]);
-  makeScenery();prepare();ready=true;begin();play.focus({preventScroll:true});
+  ({lot,sitePlan}=makeScenery(yard,photo,site,oldLayout));
+  prepare();ready=true;begin();play.focus({preventScroll:true});
  }catch(e){$('notice').textContent='Could not load the job. Reload to try again.';console.error(e)}
 }
 // Hardened gum is a distinct contact tool task and survives the water jet.
@@ -1011,7 +1048,7 @@ function finish(){
  inspectDirt(false);bird=false;camera.goal=1;
  camera.endView={x:camera.x,y:camera.y,z:camera.zoom};
  if(!paidBefore)leadsWon=[];
- cash+=jobs[site].pay;if(!paidBefore)prestige++;completed.add(site);saveGear();meter();
+ cash+=jobs[site].pay;prestige+=prestigeAward(site);completed.add(site);saveGear();meter();
  progress(1);$('game').classList.add('finished');run();
 }
 function dialog(done){
@@ -1020,7 +1057,7 @@ function dialog(done){
  $('title').textContent=done?job.surface+' complete':'Restart this job?';
  $('desc').textContent='Your cleaning progress on this job will be lost.';
  $('jobCash').hidden=!done;
- $('jobCash').textContent='+'+money(job.pay)+(paidBefore?'':'   ·   +1 prestige');
+ $('jobCash').textContent='+'+money(job.pay)+'   ·   '+prestigeLabel(paidBefore?0:1);
  if(done&&completed.size===100)$('title').textContent='100 contracts complete';
  $('leave').hidden=done||!completed.size;
  $('cancel').hidden=done;$('action').textContent=done?'Next jobs →':'Restart';
