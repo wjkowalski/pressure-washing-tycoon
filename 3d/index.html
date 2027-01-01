@@ -33,7 +33,18 @@ h1{font-size:clamp(18px,2vw,32px);margin:2px 0 0;letter-spacing:-.04em;line-heig
 .stats b{font-variant-numeric:tabular-nums}
 .track{height:6px;background:#ffffff40;border-radius:3px;overflow:hidden}
 .track i{display:block;background:var(--gold);height:100%;width:100%;transform-origin:left}
-#progress{transform:scaleX(0)}
+#bill{justify-self:center}
+#invoice{pointer-events:auto;gap:10px;padding:9px 16px 9px 10px;border:1px solid #ffeead69;border-radius:9px;box-shadow:0 3px 10px #051a1626;color:#ffe3a1;background:#10241def;font-size:15px;font-weight:700}
+#invoice:hover{background:#304738}
+#invoice kbd{color:#17241a;background:var(--gold);border:0;font-weight:800;font-size:14px;padding:3px 8px}
+#surface{display:block;font-weight:600;color:#e7edeb;font-size:13px;margin-top:4px}
+#totals{margin-top:-9px;display:grid;gap:5px;color:#d2e1da;font-size:13px}
+#totals b{font-variant-numeric:tabular-nums}
+#receipt{display:grid;gap:10px;margin-bottom:20px;font-size:16px}
+#receipt b{font-size:18px;color:var(--gold)}
+#summary{font-size:14px;color:#d1e0d9;padding-top:14px;border-top:1px solid var(--edge)}
+#modal{width:400px}
+@media(max-height:690px){#totals{margin-top:-3px;gap:2px;font-size:12px}#price{font-size:16px;padding-top:5px}}
 #tank{justify-self:end;width:76%;max-width:190px}
 #water{background:var(--blue)}
 #tank .stats{font-size:clamp(13px,1.15vw,19px)}
@@ -49,7 +60,31 @@ dialog p{color:#d1e2db;font-size:16px;margin:0 0 22px}
 dialog button{display:block;text-align:center;background:var(--gold);color:#15251d;font-weight:700;padding:12px 18px;border-radius:8px;width:100%}
 dialog button:hover{color:#102c1d;background:#ffe2a8}
 @media(max-height:690px),(max-width:1000px){aside{gap:10px;padding:12px;font-size:13px}.group{padding-top:10px;gap:7px}kbd{font-size:11px;line-height:18px}.brand{font-size:15px}.group small{font-size:10px}}
-@media(max-width:800px){body{grid-template-columns:148px 1fr}aside{padding:9px;font-size:12px}header{grid-template-columns:1fr 1fr;gap:10px}#tank{width:100%;grid-area:1/2}header>div:nth-child(2){grid-column:1/3}#lower span{font-size:11px;padding:5px 7px}#footer button{font-size:12px}}
+@media(max-width:800px){body{grid-template-columns:148px 1fr}aside{padding:9px;font-size:12px}header{grid-template-columns:1fr 1fr;gap:10px}#tank{width:100%;grid-area:1/2}header>div:nth-child(2){grid-column:1/3}#invoice{font-size:13px;padding:4px 8px}#lower span{font-size:11px;padding:5px 7px}#footer button{font-size:12px}}
+#board{width:890px;padding:clamp(14px,3vw,28px);max-height:92dvh}
+#board h2{margin:0}
+@media(max-height:650px) and (min-width:851px){
+ #board{padding:13px}#board #offers{gap:5px}#board #offers a{padding:4px 8px}
+ #board p#warning{font-size:13px;margin:6px 0 9px}
+ #board #offers b{font-size:14px}
+}
+#board p{font-size:14px;margin:9px 0 16px}
+#boardTop{display:flex;align-items:center;justify-content:space-between}
+#boardTop button,#again,#list{background:#ffffff10;color:#eee;width:auto}
+#again,#list{margin-top:9px;width:100%}
+#offers{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#offers a{display:flex;align-items:center;gap:13px;color:white;text-decoration:none;background:#1f3630;padding:8px;border-radius:9px;border:1px solid var(--edge)}
+#offers a[aria-current],#offers a:hover,#offers a:focus-visible{background:#29453c;border-color:var(--gold)}
+#offers canvas{background:#10241e;border-radius:6px;width:30%;object-fit:contain;height:clamp(48px,9.8vh,76px)}
+#offers b,#offers span{display:block}
+#offers b{font-size:16px;letter-spacing:-.025em}
+#offers span{font-size:13px;color:#d2dfdc}
+#offers em{font-style:normal;font-weight:680;color:var(--gold);font-size:13px}
+#browse{color:var(--gold);font-weight:700;border:1px solid #ffd17170;border-radius:6px;padding:8px 10px}
+#overview{position:absolute;pointer-events:none;left:3%;bottom:14%;border-radius:8px;background:#10221ee8;max-width:40%;width:244px;z-index:2}
+#footer{gap:10px}
+@media(max-width:850px){#offers{grid-template-columns:1fr}}
+@media(max-height:600px){aside{gap:7px}.group{gap:4px}#footer{gap:5px}}
 </style>
 </head>
 <body>
@@ -67,22 +102,26 @@ dialog button:hover{color:#102c1d;background:#ffe2a8}
 <button id="refill">Refill tank<kbd>R</kbd></button>
 <button id="inspect">Find dirt<kbd>Hold H</kbd></button>
 </div>
-<div id="price"><small>Job value</small>$100</div>
+<div id="price"><small>Job value</small><span id="quote">$100</span></div>
+<div id="totals"><div class="line">Balance<b id="cash"></b></div><div class="line">Prestige<b id="prestige"></b></div></div>
+<button id="browse">Job board <kbd>J</kbd></button>
 <div id="footer" class="group"><button id="audio" aria-pressed="true">Sound <span>On</span></button>
 <button id="restart">Restart job <span>↻</span></button></div>
 </aside>
 <main>
 <canvas id="play" tabindex="0" aria-label="Ortiz Bodega, first-person pressure washing. Click to control the camera. Arrow keys also turn the camera."></canvas>
 <header>
-<div><small>Job 01 &nbsp; / &nbsp; 4 m²</small><h1>Ortiz Bodega</h1></div>
-<div><div class="stats">Sidewalk<b id="pct">0%</b></div><div class="track"><i id="progress"></i></div></div>
+<div><small id="number">Job 01 &nbsp; / &nbsp; 4 m²</small><h1 id="title">Ortiz Bodega</h1><span id="surface">Sidewalk</span></div>
+<div id="bill"><button id="invoice"><kbd>I</kbd> Send invoice</button></div>
 <div id="tank"><div class="stats"><span id="kind">Backpack</span><b id="remaining">100%</b></div><div class="track"><i id="water"></i></div></div>
 </header>
+<canvas id="overview" hidden width="488" height="348"></canvas>
 <i id="center" hidden></i>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="gum">5 pieces of gum</span></div>
 </main>
-<dialog id="modal"><small>Ortiz Bodega</small><h2></h2><p></p><button id="confirm"></button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
+<dialog id="board"><div id="boardTop"><h2>Job board</h2><button id="back">Back to job</button></div><p id="warning"></p><div id="offers"></div></dialog>
+<dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div class="line">Prestige change<b id="change"></b></div><div id="summary"></div></div><button id="confirm"></button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
 <script type="module" src="./game.js"></script>
 </body>
 </html>
