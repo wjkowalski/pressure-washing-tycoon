@@ -115,7 +115,10 @@ aside{gap:clamp(8px,1.65vh,22px)}
 @media(max-height:750px){.group{gap:4px;padding-top:7px}aside{gap:8px;padding-block:12px}#footer{gap:5px}#totals{margin-top:0;gap:1px}#price{padding-top:4px;font-size:17px}#store,#browse{padding:4px 8px}}
 @media(max-height:620px){aside{gap:6px;padding-block:8px;font-size:12px}.group{gap:3px;padding-top:4px}#footer{gap:2px}kbd{line-height:16px}.brand svg{width:23%}.brand{line-height:.98;font-size:14px}#store,#browse{padding-block:2px}#price{font-size:15px}#shelf article{padding:10px}#shop{padding:16px}#shelf{margin-top:10px}}
 @media(max-width:630px){#shelf article{grid-template-columns:1fr auto;gap:9px;padding:9px}#shelf .drawing{display:none}#shelf button{min-width:0;padding:8px;font-size:12px}#shelf p{font-size:13px}#boardTop button{padding:8px}}
-#offers a.locked{opacity:.75}#offers a.locked span:after{content:" · Jet pack required";color:var(--blue)}
+#offers strong,#boardPrestige{display:block;font-size:13px;line-height:1.4;color:#9ddfba}
+#offers a.locked{cursor:not-allowed;background:#192c28;border-color:var(--edge)}
+#offers a.locked canvas{opacity:.62}
+#offers a.locked strong{color:var(--blue)}
 #offers{max-height:60vh;overflow-y:auto;overscroll-behavior:contain;padding:2px}
 #offers a{min-height:78px}
 @media(max-height:686px){#shelf article{padding:8px}#shelf{gap:5px}#shopMessage{margin:8px 0}}
@@ -173,7 +176,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
  <p id="shopMessage" role="status"></p>
  <button id="resume" autofocus>Back to job</button>
 </dialog>
-<dialog id="board"><div id="boardTop"><h2>Job board</h2><div class="line"><button data-store>Store</button><button id="back">Back to job</button></div></div><p id="warning"></p><div id="offers"></div></dialog>
+<dialog id="board"><div id="boardTop"><div><h2>Job board</h2><b id="boardPrestige"></b></div><div class="line"><button data-store>Store</button><button id="back">Back to job</button></div></div><p id="warning"></p><div id="offers"></div></dialog>
 <dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div class="line">Prestige change<b id="change"></b></div><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
 <script type="module" src="./game.js"></script>
 </body>

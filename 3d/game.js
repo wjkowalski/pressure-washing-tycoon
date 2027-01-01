@@ -949,6 +949,14 @@ const targetURL=j=>{
  const link=new URL(location.href);
  link.hash='';link.searchParams.set('job',j.id);return link.href;
 };
+// The starter stays open even after a prestige loss. Scores are in hundredths.
+function missingRequirements(job){
+ const needs=[];
+ if(job.id!==1&&ledger.prestige<job.points*100)needs.push(job.points+' prestige');
+ if(needsPack(job))needs.push('a jet pack');
+ return needs.join(' and ');
+}
+const eligible=job=>!!job&&!missingRequirements(job);
 function setupBoard(){
  $('title').textContent=$('siteName').textContent=site.name;
  document.title='Pressure Washing Tycoon · '+site.name;
@@ -969,18 +977,21 @@ function setupBoard(){
   a.href=targetURL(j);a.dataset.id=j.id;
   if(j===site){
    a.setAttribute('aria-current','page');
-   a.onclick=e=>{e.preventDefault();closeBoard()};
+   a.onclick=e=>{e.preventDefault();if(eligible(j))closeBoard()};
   }
   const copy=document.createElement('div');
   for(const [tag,value] of [['b',padded(j.id)+' · '+j.name],['span',j.surface],['em',j.area.toLocaleString('en-US')+' m²  ·  '+money(j.area*2500)+'  ·  +'+j.points+' prestige']]){
    const line=document.createElement(tag);line.textContent=value;copy.append(line);
   }
+  copy.append(document.createElement('strong'));
   a.append(thumb.canvas,copy);$('offers').append(a);
  }
 }
 function updateAvailability(){
+ $('boardPrestige').textContent='Your prestige · '+points(ledger.prestige);
  for(const a of $('offers').querySelectorAll('a')){
-  const job=jobs[Number(a.dataset.id)-1],locked=needsPack(job);
+  const job=jobs[Number(a.dataset.id)-1],missing=missingRequirements(job),locked=!!missing;
+  a.querySelector('strong').textContent=locked?'Requires '+missing:job.id===1?'Starter · Always open':'Unlocked · '+job.points+' prestige required';
   a.classList.toggle('locked',locked);
   if(locked){a.removeAttribute('href');a.setAttribute('aria-disabled','true')}
   else{a.href=targetURL(job);a.removeAttribute('aria-disabled')}
@@ -988,7 +999,7 @@ function updateAvailability(){
  }
 }
 function openBoard(){
- updateAvailability();
+ readLedger();updateAvailability();
  clearInput();if(document.pointerLockElement===play)document.exitPointerLock();
  if(modal.open)modal.close();
  $('warning').textContent=!finished&&(done>0||remainingGum()<gums.length)?'Switching jobs clears your progress on this job.':'Gold shows the area to wash. Missed dirt costs prestige and can cost you the entire payment.';
@@ -999,7 +1010,10 @@ function closeBoard(){board.close();if(finished)showDialog(true);else play.focus
 $('browse').onclick=$('list').onclick=openBoard;
 $('back').onclick=closeBoard;
 board.oncancel=e=>{e.preventDefault();closeBoard()};
-$('again').onclick=()=>{modal.close();reset();play.focus()};
+$('again').onclick=()=>{
+ if(finished){readLedger();if(!eligible(site)){openBoard();return}}
+ modal.close();reset();play.focus();
+};
 function overview(){
  const map=$('overview');map.hidden=!highlight;if(!highlight)return;
  const ctx=map.getContext('2d');
@@ -1344,12 +1358,13 @@ function showDialog(complete){
   modal.querySelector('h2').textContent='Restart this job?';
   modal.querySelector('p').textContent='This resets the surface and backpack without sending an invoice.';
  }
- $('confirm').textContent=complete?(jobs[id]&&!needsPack(jobs[id])?'Next job · '+jobs[id].name:'Job board'):'Restart';
- $('again').hidden=!complete;$('list').hidden=!complete||!jobs[id]||needsPack(jobs[id]);$('cancel').hidden=complete;
+ const next=eligible(jobs[id]);
+ $('confirm').textContent=complete?(next?'Next job · '+jobs[id].name:'Job board'):'Restart';
+ $('again').hidden=!complete||!eligible(site);$('list').hidden=!complete||!next;$('cancel').hidden=complete;
  modal.showModal();
 }
 $('confirm').onclick=()=>{
- if(finished){if(jobs[id]&&!needsPack(jobs[id]))location.assign(targetURL(jobs[id]));else openBoard()}
+ if(finished){readLedger();if(eligible(jobs[id]))location.assign(targetURL(jobs[id]));else openBoard()}
  else $('again').click();
 };
 $('cancel').onclick=()=>{$('modal').close();play.focus()};
@@ -1504,9 +1519,19 @@ function frame(ms){
  }
  requestAnimationFrame(frame);
 }
+function checkAdmission(){
+ readLedger();
+ if(eligible(site))return true;
+ location.replace(targetURL(jobs[0])+'#board');
+ return false;
+}
+window.addEventListener('pageshow',e=>{
+ if(e.persisted&&checkAdmission()&&board.open)updateAvailability();
+});
 async function start(){
  atlas.src='./street.webp';await atlas.decode();
- readLedger();if(needsPack(site)){location.replace(targetURL(jobs[0])+'#board');return}setupBoard();if(id===1)buildStreet();else buildLocation();stainMap();buildTools();reset();started=true;play.focus({preventScroll:true});if(location.hash==='#board')openBoard();requestAnimationFrame(frame);
+ if(!checkAdmission())return;
+ setupBoard();if(id===1)buildStreet();else buildLocation();stainMap();buildTools();reset();started=true;play.focus({preventScroll:true});if(location.hash==='#board')openBoard();requestAnimationFrame(frame);
 }
 start().catch(error=>{$('status').textContent='Street could not load. Open in a browser with WebGL enabled.';console.error(error)});
 
