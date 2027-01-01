@@ -32,7 +32,7 @@
 <button id="flight" hidden aria-keyshortcuts="F"><svg viewBox="0 0 24 24"><path d="M3 16V7l3-4 3 4v9zm12 0V7l3-4 3 4v9ZM6 19v3m12-3v3M9 9h6v5H9Z"/></svg><span id="flightLabel"></span><kbd>F</kbd><i id="fuel"></i></button>
 <span id="airTip"></span>
  </div>
- <div class="recordButtons"><button data-records="business">Business</button><button data-records="saves">Save / load</button><button data-records="scores">High scores</button></div>
+ <div class="recordButtons"><button data-records="business">Business</button><button data-records="store">Store</button><button data-records="saves">Save / load</button><button data-records="scores">High scores</button></div>
  <div id="utilities"><button id="audio" aria-label="Sound" aria-pressed="true" title="Mute sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="on" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg></button>
 <button id="reset" title="Restart driveway" aria-label="Restart driveway"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4.6 9A8.1 8.1 0 1 1 4.7 16"/></svg></button>
 </div>
@@ -72,7 +72,7 @@
    <div><span>Prestige</span><strong><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 1 3.35 7 7.65 1.1-5.5 5.42 1.3 7.68L12 18.55 5.2 22.2l1.3-7.68L1 9.1 8.65 8z"/></svg><b id="rep"></b></strong><span id="complaints" title="Three splashes cost one prestige point"></span></div>
   </div>
  </div>
- <div class="recordButtons"><button data-records="business">Business</button><button data-records="saves">Save / load</button><button data-records="scores">High scores</button></div>
+ <div class="recordButtons"><button data-records="business">Business</button><button data-records="store">Store</button><button data-records="saves">Save / load</button><button data-records="scores">High scores</button></div>
  <h3 id="milestone">Choose your next client</h3>
  <div id="offers"></div>
 
@@ -84,7 +84,7 @@
   <article id="packCard" hidden><svg viewBox="0 0 32 32"><path d="M4 21V9l4-6 4 6v12zm16 0V9l4-6 4 6v12ZM8 24v5m16-5v5M12 10h8v9h-8Z"/></svg><strong>Jet pack</strong><p id="packInfo">20 seconds of flight</p><button id="pack"></button></article>
  </div>
  <details id="log"><summary id="logTitle"></summary><div id="history"></div></details>
- <p id="campaignNote">Higher prestige attracts new clients. Open Business to set rates and advertise. Hiring requires 50 prestige and a job of at least 50 m². Select a completed contract to replay it for cash. The jet pack unlocks after 70 contracts.</p>
+ <p id="campaignNote">Higher prestige attracts new clients. Open Business to set rates and advertise. One helper requires 50 prestige and 50 m². Two require 200 prestige and 200 m². Select a completed contract to replay it for cash. The jet pack unlocks after 70 contracts.</p>
  <div id="storageNotice" role="status" hidden>Local saving is unavailable. Purchases last until you close or reload this page.</div>
 </div></section>
 <dialog id="records" aria-labelledby="recordTitle">
@@ -92,6 +92,11 @@
   <div><small>Pressure Washing Tycoon</small><h2 id="recordTitle">Saved games</h2></div>
   <button id="closeRecords" aria-label="Close">×</button>
  </div>
+ <section id="storePane" hidden>
+  <p class="storeLine"><span>Available cash</span><strong id="storeCash" aria-live="polite"></strong></p>
+  <div id="storeShelf"></div>
+  <button id="storeClose" class="gold">Back to job</button>
+ </section>
  <section id="crewPane" hidden>
   <p id="crewSummary"></p>
   <div id="crewOptions"></div>

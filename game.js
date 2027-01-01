@@ -710,9 +710,13 @@ let careerName='',adSpend=0,leadsWon=[];
 const bestKey='pressure-washing-tycoon.highscores.v1';
 let chosenRate=25,wages=0,equipmentSpend=0,contract;
 const rateLimit=()=>25+Math.floor(Math.sqrt(prestige));
-const canHire=(id,standing=prestige)=>standing>=50&&jobs[id].area>=50;
+function crewLimit(id,standing=prestige){
+ const area=jobs[id].area;
+ if(standing>=200&&area>=200)return 2;
+ return standing>=50&&area>=50?1:0;
+}
 function quote(id,count=0){
- const helpers=canHire(id)?count:0;
+ const helpers=Math.min(count,crewLimit(id));
  const rate=Math.min(chosenRate,rateLimit());
  const gross=jobs[id].area*rate,fee=Math.round(gross*helpers*.15);
  return {rate,crew:helpers,gross,fee,net:gross-fee,prestigeAtHire:prestige};
@@ -829,8 +833,8 @@ function drawBusiness(){
  for(let i=25;i<=limit;i++)rate.add(new Option(money(i)+' / m²',i));
  rate.value=chosenRate;rate.disabled=limit===25;
  $('rateHint').textContent='Up to '+money(limit)+' / m².'+(limit<25+Math.floor(Math.sqrt(totalPrestige))?' Next raise at '+((limit-24)**2).toLocaleString('en-US')+' prestige.':'');
- $('crewHint').textContent=prestige<50?'Unlock at 50 prestige · '+(50-prestige)+' to go. Jobs must be at least 50 m².':
-  'Choose up to two helpers when taking a job of 50 m² or more. Each earns 15%.';
+ $('crewHint').textContent=prestige<50?'One helper at 50 prestige on jobs of 50 m² or more. '+(50-prestige)+' prestige to go.':
+  'One helper from 50 m². '+(prestige<200?'Second helper at 200 prestige on jobs of 200 m² or more. '+(200-prestige)+' prestige to go.':'Two helpers from 200 m².');
  $('bizClose').textContent=$('board').hidden?'Back to job':'See offers';
  $('bizNote').textContent=ready&&!finished?'Current job stays at '+money(contract.rate)+' / m²'+(contract.crew?' with '+contract.crew+(contract.crew===1?' helper':' helpers'):' solo')+'. Changes apply to your next job.':'Your rate is fixed when you take a job.';
  advertising();
@@ -858,6 +862,7 @@ function upgradeCost(item){
  return price;
 }
 function updateShop(){
+ $('storeCash').textContent=money(cash);
  $('balance').textContent=money(cash);$('rep').textContent=prestige;
  $('complaints').textContent=complaints?'Splashes · '+complaints+'/3':'';
  $('packCard').hidden=completed.size<70;
@@ -880,8 +885,17 @@ function updateShop(){
 }
 for(const item in gear)$(item).onclick=()=>{
  const price=upgradeCost(item);
- if($('board').hidden||!price)return;
+ if(!price||($('board').hidden&&(!records.open||$('storePane').hidden)))return;
+ const oldTank=tank();
  cash-=price;equipmentSpend+=price;gear[item]++;saveGear();updateShop();
+ if(ready&&!finished){
+  if(item==='nozzle')setNozzle(mode);
+  if(item==='sprayer')scraperUI();
+  if(item==='pack'){
+   flight.fuel+=tank()-oldTank;
+   $('flight').hidden=false;flightUI();
+  }
+ }
 };
 // For the photographic sites, trace the rows the washer can reach.
 function photoOutline(id){
@@ -935,7 +949,7 @@ function jobBoard(){
   offer.innerHTML='<figure><canvas width="768" height="512" aria-label="Wash area outlined in gold"></canvas></figure>'+
    '<div class="caption"><strong>'+job.street+'</strong><b>'+money(bid.gross)+'</b></div>'+
    '<div class="details"><span>'+job.client+'</span><span class="award">'+prestigeLabel(prestigeAward(id))+'</span></div>'+
-   '<div class="bid">'+areaLabel(job)+' × '+money(bid.rate)+(canHire(id)?' · Helpers available':'')+'</div>'+
+   '<div class="bid">'+areaLabel(job)+' × '+money(bid.rate)+['',' · 1 helper available',' · 2 helpers available'][crewLimit(id)]+'</div>'+
    '<footer><span>'+locationNames[job.tier]+' · '+job.surface+'<br>'+job.soil+'</span><em></em></footer>';
   if(leadsWon.includes(id)){
    const tag=part('span',leadsWon.length===1?'Flyer referral':'Mailer referral');
@@ -953,11 +967,12 @@ function jobBoard(){
 }
 function takeJob(id){
  if(!eligible(id))return;
- if(!canHire(id))return startJob(id);
+ const limit=crewLimit(id);
+ if(!limit)return startJob(id);
  const job=jobs[id],options=$('crewOptions');
  $('crewSummary').textContent=job.street+' · '+areaLabel(job)+' · '+money(quote(id).gross)+' quote';
  options.replaceChildren();
- ['Work solo','Hire 1 helper','Hire 2 helpers'].forEach((label,count)=>{
+ ['Work solo','Hire 1 helper','Hire 2 helpers'].slice(0,limit+1).forEach((label,count)=>{
   const bid=quote(id,count),button=document.createElement('button');
   button.append(part('span',label),part('strong',money(bid.net)+' take-home'));
   button.onclick=()=>{
@@ -971,9 +986,11 @@ function takeJob(id){
 async function startJob(id,legacy=false,accepted=null){
  if(!eligible(id))return;
  ready=false;site=id;contract=accepted||quote(id);oldLayout=legacy;paidBefore=completed.has(id);
- // Old snapshots can include a standing crew from before the hiring rules.
- if(contract.crew&&!canHire(id,contract.prestigeAtHire??prestige)){
-  contract={...contract,crew:0,fee:0,net:contract.gross};
+ // Limit older saves to eligible helpers without charging for missing workers.
+ const limit=crewLimit(id,contract.prestigeAtHire??prestige);
+ if(contract.crew>limit){
+  const fee=Math.round(contract.gross*limit*.15);
+  contract={...contract,crew:limit,fee,net:contract.gross-fee};
  }
  const job=jobs[id];
  $('game').inert=false;$('board').hidden=true;$('panel').hidden=true;
@@ -1495,10 +1512,17 @@ function openRecords(scores){
   wasPaused=paused;paused=true;clearInput();inspectDirt(false);
   records.showModal();
  }
- const business=scores==='business',hiring=scores==='crew';
+ const business=scores==='business',hiring=scores==='crew',shopping=scores==='store';
+ $('storePane').hidden=!shopping;
  $('crewPane').hidden=!hiring;
  records.classList.toggle('business',business);
  $('savePane').hidden=!!scores;$('scorePane').hidden=scores!==true;$('businessPane').hidden=!business;
+ if(shopping){
+  $('recordTitle').textContent='Equipment store';
+  $('storeShelf').append($('tools'));
+  $('storeClose').textContent=$('board').hidden?'Back to job':'Back to job board';
+  updateShop();records.scrollTop=0;return;
+ }
  if(hiring){$('recordTitle').textContent='Choose your crew';records.scrollTop=0;return}
  if(business){
   $('recordTitle').textContent=careerName||'My business';
@@ -1521,12 +1545,13 @@ function closeRecords(){
  if(location.hash==='#scores')history.replaceState(null,'',location.pathname+location.search);
 }
 records.onclose=()=>{
+ if($('storeShelf').contains($('tools')))$('log').before($('tools'));
  paused=wasPaused;
- if(ready&&!paused&&!finished){play.focus({preventScroll:true});run()}
+ if(ready&&!paused&&!finished){meter();play.focus({preventScroll:true});run()}
 };
-$('closeRecords').onclick=closeRecords;
+$('storeClose').onclick=$('closeRecords').onclick=closeRecords;
 records.oncancel=e=>{e.preventDefault();closeRecords()};
-document.querySelectorAll('[data-records]').forEach(b=>b.onclick=()=>openRecords(b.dataset.records==='business'?'business':b.dataset.records==='scores'));
+document.querySelectorAll('[data-records]').forEach(b=>b.onclick=()=>openRecords(({scores:true,saves:false})[b.dataset.records]??b.dataset.records));
 function part(tag,value){
  const element=document.createElement(tag);element.textContent=value;return element;
 }
