@@ -1,7 +1,7 @@
-import {floorBand} from './campaign.js?v=257c63d';
-import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=257c63d';
-import {landmark} from './locations.js?v=257c63d';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=257c63d';
+import {floorBand} from './campaign.js?v=b4c9147';
+import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=b4c9147';
+import {landmark} from './locations.js?v=b4c9147';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=b4c9147';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1157,7 +1157,7 @@ const eligible=job=>!!job&&!missingRequirements(job);
 function setupBoard(){
  $('title').textContent=$('siteName').textContent=site.name;
  document.title='Pressure Washing Tycoon · '+site.name;
- play.setAttribute('aria-label',site.name+'. Click to look around or use the arrow keys.');
+ play.setAttribute('aria-label',site.name+(touchControls?'. Walk with the joystick. Hold and drag here to aim and spray.':'. Click to look around or use the arrow keys.'));
  $('gum').textContent=site.dirt;
  $('number').textContent='Job '+padded(id)+'   /   '+site.area.toLocaleString('en-US')+' m²';
  $('surface').textContent=site.surface;
@@ -1950,8 +1950,43 @@ function refill(){
 function clear(x,z){
  return !blocks.some(([a,b,c,d])=>x>a-.07&&x<b+.07&&z>c-.07&&z<d+.07);
 }
+// Keep walking and spraying independent, including when either thumb lifts.
+const touchControls=navigator.maxTouchPoints>0||matchMedia('(any-pointer: coarse)').matches;
+const stick=$('stick'),knob=stick.querySelector('i');
+let walkFinger=null,aimFinger=null,stickX=0,stickY=0;
+if(touchControls){
+ document.body.classList.add('touch');
+ $('walkHint').textContent='Joystick';
+ $('lookHint').textContent='Drag';
+ $('action').nextElementSibling.textContent='Hold';
+ $('inspect').lastElementChild.textContent='Hold';
+}
+function stopWalk(){
+ walkFinger=null;stickX=stickY=0;
+ knob.style.transform='';stick.classList.remove('active');
+}
+function steer(e){
+ if(e.pointerId!==walkFinger)return;
+ const r=stick.getBoundingClientRect(),limit=r.width*.29;
+ const x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+ const length=Math.hypot(x,y);
+ const speed=clamp((length-5)/(limit-5));
+ stickX=x*speed/(length||1);stickY=-y*speed/(length||1);
+ knob.style.transform='translate('+stickX*limit+'px,'+(-stickY*limit)+'px)';
+}
+stick.onpointerdown=e=>{
+ if(!started||finished||walkFinger!==null||e.button!==0)return;
+ e.preventDefault();
+ walkFinger=e.pointerId;stick.setPointerCapture(walkFinger);
+ focus=true;stick.classList.add('active');steer(e);
+};
+stick.onpointermove=steer;
+stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{
+ if(e.pointerId===walkFinger)stopWalk();
+};
 function move(dt){
- const side=+keys.has('KeyD')-keys.has('KeyA');let forward=+keys.has('KeyW')-keys.has('KeyS');
+ const side=clamp(stickX+keys.has('KeyD')-keys.has('KeyA'),-1,1);
+ let forward=clamp(stickY+keys.has('KeyW')-keys.has('KeyS'),-1,1);
  if(!down)aim(655*dt*(+keys.has('ArrowRight')-keys.has('ArrowLeft')),540*dt*(+keys.has('ArrowDown')-keys.has('ArrowUp')));
  if(flight.mode!=='ground'){advanceFlight(dt,forward);forward=0}
  if(high){onFace(dt,side);return}
@@ -1961,7 +1996,7 @@ function move(dt){
  const z=clamp(player.z-(ca*forward+sa*side)*step,limits[2],limits[3]);
  if(clear(x,player.z))player.x=x;
  if(clear(player.x,z))player.z=z;
- velocity+=(Number(!!(side||forward))-velocity)*Math.min(1,dt*12);stride+=dt*velocity*10;
+ velocity+=(Math.min(1,Math.hypot(side,forward))-velocity)*Math.min(1,dt*12);stride+=dt*velocity*10;
  cam.position.set(player.x,1.54+flight.lift+(id===1?-clamp((player.z-stall.curb-.138)*6)*.132:floorAt(player.x,player.z))+Math.sin(stride)*velocity*.012,player.z);
  cam.rotation.set(player.pitch,player.yaw,0,'YXZ');cam.updateMatrixWorld();
 }
@@ -1981,6 +2016,7 @@ function reset(){
  updateJob();
 }
 function clearInput(){
+ stopWalk();aimFinger=null;
  flushFoam();
  if(locked)setLock(false);
  keys.clear();mp=highlight=turning=false;drag=null;lastHit=null;usingWater=false;frothJet.visible=stream.visible=false;sound(false,0,0);
@@ -2026,6 +2062,10 @@ play.addEventListener('wheel',e=>{
 },{passive:false});
 play.onpointerdown=e=>{
  if(!started||finished||board.open||modal.open||shop.open||saves.open)return;
+ if(e.pointerType==='touch'){
+  if(aimFinger!==null)return;
+  e.preventDefault();aimFinger=e.pointerId;
+ }
  play.focus({preventScroll:true});soundInit();focus=true;
  if(e.button===2||e.pointerType==='touch'){
   turning=true;drag=[e.clientX,e.clientY];play.setPointerCapture(e.pointerId);
@@ -2036,10 +2076,19 @@ play.onpointerdown=e=>{
  if(e.button===0)mp=true;
 };
 document.addEventListener('pointermove',e=>{
+ if(e.pointerType==='touch'&&e.pointerId!==aimFinger)return;
  if(fp)aim(e.movementX,e.movementY);
  else if(turning&&drag){aim(e.clientX-drag[0],e.clientY-drag[1]);drag=[e.clientX,e.clientY]}
 });
-function release(e){if(e.button===0||e.type==='pointercancel')mp=false;turning=false;drag=null}
+function release(e){
+ if(aimFinger!==null){
+  if(e.pointerId!==aimFinger)return;
+  aimFinger=null;mp=false;
+ }else if(e.pointerType==='touch')return;
+ if(e.button===0||e.type==='pointercancel')mp=false;
+ turning=false;drag=null;
+}
+play.onlostpointercapture=e=>{if(e.pointerId===aimFinger)release(e)};
 document.addEventListener('pointerup',release);document.addEventListener('mouseup',release);document.addEventListener('pointercancel',release);
 document.addEventListener('keydown',e=>{
  if(!started||saves.open||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -2142,6 +2191,7 @@ function update(dt,time){
  if(filling)notice='Refilling backpack…';
  else if(soaping&&!ledger.foamLeft)notice='Detergent empty · B to refill · T for water';
  else if(!connected&&!tank&&!scraping)notice=gear.hose?'Backpack empty · R to connect hose':'Backpack empty · R to refill';
+ else if(!focus&&touchControls)notice=high?'Tap Jet pack · Slide the joystick up or down':'Joystick to walk · Hold and drag to spray';
  else if(!focus)notice=high?'F to fly · W / S to climb or descend · V to face the surface':'Walk with W A S D  ·  V to look down';
  else if(!notice&&time<noteUntil)notice=savedNote;
 
@@ -2177,7 +2227,7 @@ function frame(ms){
  const dt=clamp((ms-previous)/1000,0,.06);previous=ms;
  if(!modal.open&&!board.open&&!shop.open&&!saves.open&&!finished){
   const walking=stroll(dt);
-  const active=(bot&&!bot.paused)||walking||flight.mode!=='ground'||mp||locked||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||dirtVision()!==lastVision;
+  const active=(bot&&!bot.paused)||walking||flight.mode!=='ground'||mp||locked||stickX||stickY||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||dirtVision()!==lastVision;
   const viewKey=[player.yaw,player.pitch,play.width,play.height,scraping,focus].join(',');
   if(active||viewKey!==lastView){
    update(dt,ms/1000);renderJob();lastView=active?'':viewKey;

@@ -185,17 +185,31 @@ aside{gap:clamp(8px,1.65vh,22px)}
  #shelf #specsAd h3{font-size:18px}
  #shelf #specs{grid-column:1/-1;width:100%}
 }
+#stick{display:none}
+.touch .desktopHint{display:none}
+.touch #footer{margin-top:0}
+.touch #stick{display:grid;place-items:center;position:relative;align-self:center;margin-top:auto;flex:none;width:clamp(106px,17vh,138px);max-width:100%;aspect-ratio:1;border-radius:50%;touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;background:radial-gradient(#091411 37%,#1e332d 39%,#0c1916 68%,#354b43 70%);box-shadow:0 2px 5px #0007,inset 0 0 0 1px #a7c6b852}
+#stick svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#stick i{width:43%;aspect-ratio:1;pointer-events:none;border-radius:50%;background:radial-gradient(ellipse at 48% 36%,#4a635a,#273e36 60%,#182922 65%);border:2px solid var(--gold);box-shadow:0 4px 7px #0008;display:grid;place-items:center}
+#stick i:after{content:"";width:23%;aspect-ratio:1;border-radius:50%;background:var(--gold)}
+#stick.active i{background:radial-gradient(#ffe5ae,#f0b249)}
+#stick.active i:after{background:#373827}
+.touch #inspect{touch-action:none;-webkit-touch-callout:none}
+@media(min-height:941px){.touch aside{gap:9px;padding-block:16px}.touch .group{gap:5px;padding-top:9px}}
+@media(max-height:940px){.touch aside{gap:6px;padding-block:9px}.touch .group{gap:3px;padding-top:5px}.touch aside kbd{line-height:18px}}
+@media(max-height:804px){.touch #stick{width:clamp(96px,15vh,118px)}.touch aside{gap:4px;font-size:13px}.touch .group small{display:none}.touch aside kbd{line-height:15px}.touch #store,.touch #browse,.touch #saveGames{padding-block:3px}}
+@media(max-height:660px){.touch aside{padding-block:6px;gap:3px;font-size:12px}.touch .group{gap:2px;padding-top:3px}.touch #stick{width:92px}.touch #store,.touch #browse,.touch #saveGames{padding-block:1px}}
 </style>
 </head>
 <body>
 <aside>
 <div class="brand"><svg viewBox="0 0 52 49" aria-hidden="true"><path fill="currentColor" d="M25 3H50L35 17H10Z M8 21H20L6 46H0Z M24 21H30L26 46H13Z M34 21H38L49 46H35Z"/></svg>Pressure<br>Washing Tycoon</div>
 <div class="group"><small>Movement</small>
-<div class="line">Walk<kbd>W A S D</kbd></div>
-<div class="line">Look<kbd>Mouse / ↑↓←→</kbd></div>
+<div class="line">Walk<kbd id="walkHint">W A S D</kbd></div>
+<div class="line">Look<kbd id="lookHint">Mouse / ↑↓←→</kbd></div>
 <button id="view"><span>Look down</span><kbd>V</kbd></button>
-<div class="line">Zoom<kbd>Scroll</kbd></div>
-<div class="line">Free cursor<kbd>Esc</kbd></div>
+<div class="line desktopHint">Zoom<kbd>Scroll</kbd></div>
+<div class="line desktopHint">Free cursor<kbd>Esc</kbd></div>
 </div>
 <div class="group"><small>Tools</small>
 <div class="line"><span id="action">Spray</span><kbd>Click / Space</kbd></div>
@@ -213,6 +227,10 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <div class="links"><button id="store" data-store>Store <kbd>B</kbd></button>
 <button id="browse">Job board <kbd>J</kbd></button>
 <button id="saveGames" data-saves>Save / Load <span aria-hidden="true">↗</span></button></div>
+<div id="stick" role="group" aria-label="Walk. Drag the joystick in any direction and release to stop.">
+<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M45 13l5-5 5 5 M87 45l5 5-5 5 M45 87l5 5 5-5 M13 45l-5 5 5 5"/></svg>
+<i></i>
+</div>
 <div id="footer" class="group">
 <div class="line"><button id="audio" title="Mute effects" aria-pressed="true">Effects <span>On</span></button>
 <button id="music" title="Mute music" aria-pressed="true">Music <span>On</span></button></div>
@@ -271,6 +289,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div class="line">Prestige change<b id="change"></b></div><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=257c63d"></script>
+<script type="module" src="./game.js?v=b4c9147"></script>
 </body>
 </html>
