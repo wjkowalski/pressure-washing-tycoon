@@ -171,6 +171,20 @@ aside{gap:clamp(8px,1.65vh,22px)}
 #shop>:not(#shelf){flex-shrink:0}
 @media(max-height:805px){#shop{padding-block:14px}#shelf article{padding:8px;gap:10px}#shelf{gap:6px;margin-top:10px}#shelf p{font-size:13px}#shopMessage{margin:8px 0}}
 @media(max-height:670px){#shelf article{padding-block:5px}#shelf p{font-size:12px;margin:0}#shopMessage{margin:5px 0}}
+#shelf #specsAd{border:2px solid #211c22;outline:1px dashed #32242d;outline-offset:-6px;border-radius:5px;background:radial-gradient(#ba571439 1px,transparent 1px) 0 0/5px 5px,#ffdf8a;color:#201522;grid-template-columns:90px 1fr auto;gap:12px;padding:13px 16px}
+#specsAd svg{width:100%;filter:drop-shadow(2px 2px #fff1c6)}
+#specsAd b{color:#b01c10;font-size:10px;text-transform:uppercase;letter-spacing:.11em;font-weight:950}
+#shelf #specsAd h3{font:italic 1000 22px/1.1 Impact,"Arial Black",sans-serif;letter-spacing:-.05em;text-transform:uppercase;text-shadow:1.5px 1.5px #fff0bd;transform:skew(-4deg)}
+#shelf #specsAd p{color:#221b25;font-weight:650;font-size:13px;margin-top:2px}
+#shelf #specsInfo{font:700 12px/1.35 "Courier New",monospace}
+#shelf #specs{background:#b02c17;color:#fff9d9;border:2px solid #221e29;box-shadow:2px 2px #221e29;border-radius:4px;font-weight:850;white-space:nowrap;opacity:1}
+#shelf #specs:disabled{color:#271c20;background:#fff0c9;box-shadow:none}
+#shelf #specs:enabled:hover{background:#822116}
+@media(max-width:630px){
+ #shelf #specsAd{grid-template-columns:54px 1fr;gap:7px;padding:12px}
+ #shelf #specsAd h3{font-size:18px}
+ #shelf #specs{grid-column:1/-1;width:100%}
+}
 </style>
 </head>
 <body>
@@ -192,7 +206,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <button id="refill"><span>Refill tank</span><kbd>R</kbd></button>
 <button id="toggleRobot" hidden><span>Pause robot</span><kbd>P</kbd></button>
 <button id="fly" hidden><span>Jet pack</span><kbd>F</kbd></button>
-<button id="inspect">Find dirt<kbd>Hold H</kbd></button>
+<button id="inspect"><span>Find dirt</span><kbd>Hold H</kbd></button>
 </div>
 <div id="price"><small>Job value</small><span id="quote">$100</span></div>
 <div id="totals"><div class="line">Balance<b id="cash"></b></div><div class="line">Prestige<b id="prestige"></b></div></div>
@@ -237,6 +251,18 @@ aside{gap:clamp(8px,1.65vh,22px)}
  <article><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 3h8v4H8zM9 7v3l-4 5v12a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V13l-4-4h-8V7M18 12h4l2 3v3h-6zM10 25c-1-6 3-7 7-7 0 4-1 8-7 7zm-1 1 5-5"/></svg></div><div><h3>Eco-friendly Detergent <span id="detergentLevel"></span></h3><p>T for foam, T again to rinse from up to 3 m away. All jobs · 30 seconds per bottle · Refills up to $25.</p></div><button id="detergent" data-part="detergent" disabled>Reload to update</button></article>
  <article><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="17" rx="13" ry="7"/><path d="M3 17v4c0 4 6 7 13 7s13-3 13-7v-4M11 17V9c0-4 10-4 10 0v8c0 3-10 3-10 0ZM11 9c0 3 10 3 10 0M14 15h4"/></svg></div><div><h3>Automatic washing robot <span id="robotLevel"></span></h3><p id="robotInfo"></p></div><button id="robot" data-part="robot" disabled>Reload to update</button></article>
  <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="M4 21V9l4-6 4 6v12zm16 0V9l4-6 4 6v12ZM8 24v5m16-5v5M12 10h8v9h-8Z"/></svg></div><div><h3>Jet pack <span id="packLevel"></span></h3><p id="packInfo"></p></div><button id="pack" data-part="pack"></button></article>
+ <article id="specsAd">
+  <svg viewBox="0 0 112 88" aria-hidden="true">
+   <path fill="#ef3921" stroke="#251d25" stroke-width="2" d="M55 2 62 22 82 4 79 26 106 15 92 37 111 43 92 51 105 75 80 66 83 84 64 70 54 86 45 69 23 84 27 63 3 72 17 52 1 41 24 34 10 12 34 24 32 4 49 23Z"/>
+   <g transform="rotate(-11 56 45)" stroke="#261c25" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#fffcdf" stroke-width="3.5" d="M9 37 22 21 38 26 37 31 26 28 21 36 90 36 85 28 75 31 74 26 90 21 104 38 102 45 98 46Q92 71 66 59L60 46H52L46 59Q20 71 14 46L10 45Z"/>
+    <g transform="translate(33 48)"><circle r="17" fill="#fffbde" stroke-width="3"/><path fill="none" stroke-width="3" d="M0 0C5-2 6 6 0 6C-9 6-9-9 0-9C14-9 16 12 0 13C-17 13-18-12-2-16"/></g><g transform="translate(79 48)"><circle r="17" fill="#fffbde" stroke-width="3"/><path fill="none" stroke-width="3" d="M0 0C5-2 6 6 0 6C-9 6-9-9 0-9C14-9 16 12 0 13C-17 13-18-12-2-16"/></g>
+   </g>
+  </svg>
+  <div><b>Mail-order marvel!</b><h3>Dirt-O-Vision Specs<span id="specsLevel"></span></h3>
+   <p>See dirt and gum without holding H!</p><p id="specsInfo"></p></div>
+  <button id="specs" data-part="specs" disabled>Locked</button>
+ </article>
  </div>
  <p id="shopMessage" role="status"></p>
  <button id="resume" autofocus>Back to job</button>
@@ -245,6 +271,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div class="line">Prestige change<b id="change"></b></div><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=c809850"></script>
+<script type="module" src="./game.js?v=3e8afe2"></script>
 </body>
 </html>

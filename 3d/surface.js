@@ -250,7 +250,10 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    float bubbles=smoothstep(.01,.83,coatDepth);
    vec3 froth=mix(vec3(.29,.69,.58),vec3(.98,1.,1.),smoothstep(.18,1.,coatDepth+g*.19));
    diffuseColor.rgb=mix(diffuseColor.rgb,froth,bubbles);
-   if(inspect>.5&&f<.995)diffuseColor.rgb=vec3(1.1,.018,.155);
+   if(inspect>.5&&f<.995){
+    float tint=inspect>1.5?1.:(.18+.27*f)*(1.-.8*bubbles);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.1,.018,.155),tint);
+   }
    `);
   };
   return m;
@@ -321,8 +324,8 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   changed.add(s);
   return s.weight*(s.values[k]-old)/255;
  }
- function show(now,highlight){
-  clock.value=now;inspect.value=+highlight;
+ function show(now,vision){
+  clock.value=now;inspect.value=vision;
   for(const s of changed){
    if(s.foamy){s.foam.needsUpdate=true;s.foamy=false}
    s.tex.needsUpdate=true;s.dirty=true;

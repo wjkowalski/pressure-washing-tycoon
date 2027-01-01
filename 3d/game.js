@@ -1,7 +1,7 @@
-import {floorBand} from './campaign.js?v=c809850';
-import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=c809850';
-import {landmark} from './locations.js?v=c809850';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=c809850';
+import {floorBand} from './campaign.js?v=3e8afe2';
+import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=3e8afe2';
+import {landmark} from './locations.js?v=3e8afe2';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=3e8afe2';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -610,7 +610,8 @@ const foam=large?null:new Uint8Array(count);
 let deposits=null;
 const dirty=new Uint8ClampedArray(count*3),bare=new Uint8ClampedArray(count*3);
 const gumSpots=site.gum,gums=[],specks=[];
-let slab,surfaceTex,done=0,highlight=false,oldHighlight=false,workChanged=true;
+let slab,surfaceTex,done=0,highlight=false,lastVision=0,workChanged=true;
+const dirtVision=()=>highlight?2:gear.specs?1:0;
 function plan(ctx,job,fill,outline){
  for(const band of job.bands){
   ctx.beginPath();
@@ -762,12 +763,14 @@ function stainMap(){
 }
 let wetUntil=0;
 function repaint(now){
+ // The specs keep the surface texture visible. H still opens full inspection.
+ const vision=dirtVision();
+ if(lastVision!==vision)for(const p of gums)p.material.emissive.setHex(vision?0xffcc17:0);
  if(large){
-  sections.show(now,highlight);workChanged=now<wetUntil;
-  if(oldHighlight!==highlight)for(const p of gums)p.material.emissive.setHex(highlight?0xffcc17:0);
-  oldHighlight=highlight;return;
+  sections.show(now,vision);workChanged=now<wetUntil;
+  lastVision=vision;return;
  }
- if(!workChanged&&highlight===oldHighlight)return;
+ if(!workChanged&&vision===lastVision)return;
  const out=paint.data;
  let drying=false;
  for(let i=0;i<count;i++){
@@ -781,15 +784,16 @@ function repaint(now){
   const wash=t*t*(3-2*t);
   const depth=foam&&foam[i]>1?foam[i]/255:0;
   const suds=Math.min(1,depth*1.38);
+  const tint=vision===1&&t<1?(.32+.3*t)*(1-.8*suds):0;
   for(let q=0;q<3;q++){
    const a=dirty[j+q]+(bare[j+q]-dirty[j+q])*wash;
    const shade=a*(1-wet*.21)+wet*(q===2?13:2);
    const froth=q===0?135+120*depth:q===1?222+36*depth:203+54*depth;
-   out[k+q]=shade+suds*(froth-shade);
+   const base=shade+suds*(froth-shade);
+   out[k+q]=base+tint*((q===0?255:q===1?28:100)-base);
   }
  }
- for(const p of gums)p.material.emissive.setHex(highlight?0xffcc17:0x000000);
- pavement.putImageData(paint,0,0);surfaceTex.needsUpdate=true;workChanged=drying;oldHighlight=highlight;
+ pavement.putImageData(paint,0,0);surfaceTex.needsUpdate=true;workChanged=drying;lastVision=vision;
 }
 let lastHit=null;
 const foamReach=3;
@@ -1386,14 +1390,14 @@ const shop=$('shop');
 const costs={
  sprayer:[75,175,650,1800,5400,15700,43000,112000,280000],
  nozzle:[75,210,710,2000,6100,16200,46000,116000,289000],
- hose:[75],detergent:[75],robot:[10000,20000,40000],pack:[18000,39000,85000]
+ hose:[75],detergent:[75],robot:[10000,20000,40000],pack:[18000,39000,85000],specs:[499999.95]
 };
 const patterns=[
  {name:'Round',width:1,depth:1,force:1,color:0xffb837},
  {name:'Focused jet',width:.47,depth:.47,force:3,color:0xff5932},
  {name:'Wide fan',width:1.85,depth:.51,force:.68,color:0x56c9ef}
 ];
-const gear={sprayer:0,nozzle:0,hose:0,detergent:0,robot:0,pack:0};
+const gear={sprayer:0,nozzle:0,hose:0,detergent:0,robot:0,pack:0,specs:0};
 let mode=0,locked=false,connected=false,soaping=false;
 const power=()=>1+.5*gear.sprayer;
 const widthScale=()=>1+.4*gear.nozzle;
@@ -1427,7 +1431,8 @@ function saveLedger(){
  try{localStorage.setItem(bookKey,JSON.stringify(ledger));foamDirty=false;stored=true}catch{stored=false}
  balances();
 }
-function packLocked(){return !gear.pack&&ledger.completed.length<70}
+const unlockJobs={pack:70,specs:80};
+function lockedItem(item){return !gear[item]&&ledger.completed.length<(unlockJobs[item]||0)}
 function offer(item){
  if(item==='detergent'&&gear.detergent)return Math.ceil((bottle-ledger.foamLeft)*refillCents/bottle);
  return (costs[item][gear[item]]||0)*100;
@@ -1437,20 +1442,21 @@ function displayShop(message=''){
  for(const item in costs){
   const level=gear[item],price=offer(item),button=$(item);
   $(item+'Level').textContent=level&&costs[item].length>1?'Lv. '+level:'';
-  button.disabled=!price||price>ledger.cash||(item==='pack'&&packLocked());
+  button.disabled=!price||price>ledger.cash||lockedItem(item);
   button.classList.toggle('owned',!price);
   button.textContent=price?(level?'Upgrade · ':'Buy · ')+money(price):costs[item].length===1?'Owned':'Max level';
   if(item==='detergent'&&level){
    $('detergentLevel').textContent=foamPercent()+' left';
    button.textContent=price?'Refill · '+money(price):'Full';
   }
+  if(lockedItem(item))button.textContent='Locked';
   button.setAttribute('aria-label',button.closest('article').querySelector('h3').textContent+' · '+button.textContent);
  }
  const nextBot=robots[Math.min(gear.robot+1,3)];
  $('robotInfo').textContent=(!gear.robot?'Washes ground jobs automatically. ':gear.robot<3?'Upgrade to ':'Maximum level · ')+
   Math.round(nextBot.radius*200)+' cm passes at '+nextBot.speed+' m/s. '+(high?'Ground jobs only.':'P to pause.');
- $('packInfo').textContent=packLocked()?ledger.completed.length+' of 70 different paid jobs completed.':gear.pack===3?'65 seconds of flight. Press F to fly.':'Press F to fly for '+[20,40,65][gear.pack]+' seconds. Glide down safely when fuel runs out.';
- if(packLocked())$('pack').textContent='Locked';
+ $('packInfo').textContent=lockedItem('pack')?ledger.completed.length+' of '+unlockJobs.pack+' different paid jobs completed.':gear.pack===3?'65 seconds of flight. Press F to fly.':'Press F to fly for '+[20,40,65][gear.pack]+' seconds. Glide down safely when fuel runs out.';
+ $('specsInfo').textContent=lockedItem('specs')?ledger.completed.length+' of '+unlockJobs.specs+' different paid jobs · '+money(offer('specs')):gear.specs?'Equipped · Hold H for the map.':'Wear them on every job.';
  const boost=(value,step)=>'×'+value.toFixed(1)+' → ×'+(value+step).toFixed(1);
  $('sprayerInfo').textContent=!gear.sprayer?'50% more cleaning power. Level 2 adds spray lock.':
   offer('sprayer')?'Power '+boost(power(),.5)+(gear.sprayer===1?'. Unlock spray lock with L.':'. Spray lock available.'):'Power ×'+power()+' with spray lock.';
@@ -1473,7 +1479,7 @@ function buy(item){
  const before=gear[item];
  readLedger();
  const price=offer(item);
- if((item==='pack'&&packLocked())||before!==gear[item]||!price||price>ledger.cash||!stored){
+ if(lockedItem(item)||before!==gear[item]||!price||price>ledger.cash||!stored){
   equipmentUI();displayShop('Balance and equipment refreshed.');return;
  }
  const oldCapacity=capacity(),oldFoam=ledger.foamLeft;
@@ -1486,7 +1492,7 @@ function buy(item){
  }
  if(item==='robot'&&stored)setupRobot();
  flight.fuel+=capacity()-oldCapacity;fuelUI();equipmentUI();updateAvailability();
- displayShop(item==='robot'?(high?'Robot ready for your next ground job.':'Robot ready · P to pause or resume. You handle gum and detergent.'):item==='pack'?'Jet pack fitted. Press F to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
+ displayShop(item==='specs'?'Specs on · Dirt glows pink and gum glows gold. Hold H for the map.':item==='robot'?(high?'Robot ready for your next ground job.':'Robot ready · P to pause or resume. You handle gum and detergent.'):item==='pack'?'Jet pack fitted. Press F to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
   item==='detergent'?'Full bottle · T for foam on any job. T again to rinse.':
   item==='nozzle'?'Nozzle fitted. Press N to change the spray.':
   gear.sprayer===2?'Sprayer upgraded. Press L to lock the spray.':'Power sprayer fitted.');
@@ -1527,6 +1533,7 @@ function toolLabel(){
 }
 function equipmentUI(){
  robotUI();
+ $('inspect').firstElementChild.textContent=gear.specs?'Dirt map':'Find dirt';
  const toggle=$('soap');
  toggle.hidden=!gear.detergent;
  toggle.disabled=scraping;
@@ -2092,7 +2099,7 @@ function update(dt,time){
  const spray=input&&!filling&&!scraping&&(connected||tank>0)&&(!soaping||ledger.foamLeft>0)&&!!hit;
  let lifted=0,notice='';
  if(input&&!filling){
-  if(!onWalk)notice='Aim at the '+site.surface.toLowerCase()+' · Hold H to find dirt';
+  if(!onWalk)notice='Aim at the '+site.surface.toLowerCase()+(gear.specs?' · Hold H for the map':' · Hold H to find dirt');
   else if(!close)notice='MOVE CLOSER';
  }
  if(spray){
@@ -2164,7 +2171,7 @@ function frame(ms){
  const dt=clamp((ms-previous)/1000,0,.06);previous=ms;
  if(!modal.open&&!board.open&&!shop.open&&!saves.open&&!finished){
   const walking=stroll(dt);
-  const active=(bot&&!bot.paused)||walking||flight.mode!=='ground'||mp||locked||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||highlight!==oldHighlight;
+  const active=(bot&&!bot.paused)||walking||flight.mode!=='ground'||mp||locked||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||dirtVision()!==lastVision;
   const viewKey=[player.yaw,player.pitch,play.width,play.height,scraping,focus].join(',');
   if(active||viewKey!==lastView){
    update(dt,ms/1000);renderJob();lastView=active?'':viewKey;
