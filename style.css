@@ -250,12 +250,12 @@ kbd{font-family:inherit;font-size:.87em;font-weight:600;padding:3px 6px;border:1
 #records h3{font-size:16px;margin:17px 0 6px}
 #records #closeRecords{border-radius:50%;font-size:22px;padding:0;width:35px}
 #records p{font-size:14px;margin:10px 0 15px}
-#records input,#records textarea{min-width:0;flex:1;color:white;border-radius:7px;border:1px solid #ffffff42;padding:10px 12px;background:#07110f99;font:inherit;font-size:15px;user-select:text;-webkit-user-select:text}
-#records textarea{width:100%;font-family:monospace;font-size:12px}
+#records input{min-width:0;flex:1;color:white;border-radius:7px;border:1px solid #ffffff42;padding:10px 12px;background:#07110f99;font:inherit;font-size:15px;user-select:text;-webkit-user-select:text}
+#scoresList{max-height:32dvh;overflow-y:auto}#submitScore:disabled{opacity:.65}
 #records form button{align-self:stretch}
 #records .gold,#records [aria-pressed=true]{background:var(--sun);color:#11221c}
 #records button:enabled:hover,.recordButtons button:enabled:hover,#board .recordButtons button:hover{border-color:var(--sun)}
-#records a,#records [role=status]{color:var(--sun)}
+#records [role=status]{color:var(--sun)}
 #records [role=status]:not(:empty){font-size:14px;margin-top:12px}
 #savedList,#scoresList{margin-top:12px}
 .saveRow,.rank{border-top:1px solid #ffffff21;padding:11px 0;font-size:14px}
@@ -280,3 +280,17 @@ kbd{font-family:inherit;font-size:.87em;font-weight:600;padding:3px 6px;border:1
  #controls #kit button{padding-block:1px}
  #controls #airTip{font-size:10px}
 }
+
+
+#advertising{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:16px;border-block:1px solid #ffffff21;padding:13px 0}
+#advertising div{flex:1 1 230px}
+#advertising strong{font-size:17px}
+#adStatus{font-size:14px;color:#c1d4ca;margin:4px 0 0}
+#advertising button{font-size:15px;min-width:142px;background:#26453c;color:var(--sun);padding:9px 14px}
+#advertising button:hover:enabled{border-color:var(--sun)}
+#advertising button:disabled{opacity:.55;cursor:default}
+#advertising button span{font-size:13px;font-weight:500;color:#e1eeea;margin-top:3px}
+#offers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#offers .offer:only-child{grid-column:1/-1}
+#offers .referral{position:absolute;top:10px;left:10px;padding:5px 9px;background:#14241dec;border:1px solid #ffffff3d;color:var(--sun);font-size:13px;border-radius:6px}
+@media(max-width:485px){#advertising button{min-width:0;flex:auto;padding:8px;font-size:14px}}

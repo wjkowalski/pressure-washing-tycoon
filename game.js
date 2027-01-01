@@ -422,12 +422,13 @@ const completed=new Set();
 let cash=0,prestige=0,connected=false,reserve=capacity,filling=false,fan=.76,paidBefore=false;
 const money=n=>'$'+n.toLocaleString('en-US');
 const areaLabel=j=>j.area.toLocaleString('en-US')+' m²';
-let careerName='';
+let careerName='',adSpend=0,leadsWon=[];
 const bestKey='pressure-washing-tycoon.highscores.v1';
 function career(){
- return {cash,completed:[...completed],...gear,name:careerName};
+ return {cash,completed:[...completed],...gear,name:careerName,adSpend,leadsWon};
 }
 function applyCareer(data){
+ adSpend=data.adSpend||0;leadsWon=data.leadsWon||[];
  cash=data.cash;careerName=data.name||'';
  for(const item in gear)gear[item]=Number.isInteger(data[item])?clamp(data[item],0,costs[item].length):0;
  completed.clear();
@@ -439,7 +440,7 @@ try{
  if(old&&Number.isSafeInteger(old.cash)&&old.cash>=0)applyCareer(old);
 }catch{$('storageNotice').hidden=false}
 function earnings(){
- let earned=cash;
+ let earned=cash+adSpend;
  for(const item in gear)for(let i=0;i<gear[item];i++)earned+=costs[item][i];
  return earned;
 }
@@ -460,10 +461,39 @@ function saveGear(){
 function waterPressure(){return connected?1:reserve>0&&!filling?.80:0}
 function cleaningRate(px,py){return patterns[mode].force*20.7*(1+.5*gear.sprayer)*waterPressure()*reach(px,py)/(1+.024*site)}
 function eligible(i){return !jobs[i].elevated||gear.pack>0}
-function available(){
- const pending=jobs.map((_,i)=>i).filter(i=>!completed.has(i)&&(i!==99||prestige===99));
- return pending.slice(0,prestige?2:1)
+// A campaign runs until the next new contract is completed.
+const ads=[{name:'Flyers',price:10,reach:4},{name:'Mailers',price:25,reach:8}];
+function pendingJobs(){
+ return jobs.map((_,i)=>i).filter(i=>!completed.has(i)&&(i!==99||prestige===99));
 }
+function leads(i){
+ const choices=pendingJobs().slice(2).filter(eligible);
+ if(choices.length<=i)return [];
+ const end=Math.min(ads[i].reach-2,choices.length);
+ return choices.slice(end-1-i,end);
+}
+function available(){
+ return [...pendingJobs().slice(0,prestige?2:1),...leadsWon];
+}
+function advertising(){
+ $('advertising').hidden=!prestige||(!leadsWon.length&&!leads(0).length);
+ $('adStatus').textContent=leadsWon.length?
+  (leadsWon.length===1?'Flyers brought in one extra client.':'Mailers brought in two extra clients.')+' Offers last until you finish a new job.':
+  'Get more offers until you finish a new job.';
+ for(const [i,ad] of ads.entries()){
+  const button=$('ad'+i),reserve=!gear.pack&&prestige>=93?costs.pack[0]:0;
+  button.hidden=!!leadsWon.length||!leads(i).length;
+  button.disabled=cash-ad.price<reserve;
+ }
+}
+ads.forEach((ad,i)=>{
+ $('ad'+i).onclick=()=>{
+  const clients=leads(i);
+  if($('board').hidden||leadsWon.length||!clients.length||cash<ad.price||$('ad'+i).disabled)return;
+  cash-=ad.price;adSpend+=ad.price;leadsWon=clients;
+  saveGear();jobBoard();
+ };
+});
 function upgradeCost(item){
  const price=costs[item][gear[item]];
  if(!price||cash<price||(item==='pack'&&prestige<70))return 0;
@@ -472,6 +502,7 @@ function upgradeCost(item){
  return price;
 }
 function updateShop(){
+ advertising();
  $('balance').textContent=money(cash);$('rep').textContent=prestige;
  $('packCard').hidden=prestige<70;
  for(const item in gear){
@@ -514,6 +545,10 @@ function jobBoard(){
   offer.className='offer';offer.dataset.id=id;
   offer.innerHTML='<figure><canvas width="560" height="228"></canvas><div class="caption"><strong>'+job.street+'</strong><b>'+money(job.pay)+'</b></div></figure>'+
    '<footer><div><b>'+job.client+'</b><span>'+job.surface+' · '+job.soil+'</span><small>'+areaLabel(job)+'</small></div><em></em></footer>';
+  if(leadsWon.includes(id)){
+   const tag=part('span',leadsWon.length===1?'Flyer referral':'Mailer referral');
+   tag.className='referral';offer.querySelector('figure').append(tag);
+  }
   const preview=new Image();
   preview.onload=()=>{
    const [x,y,w,h]=job.crop,r=Math.min(h,w*228/560);
@@ -730,6 +765,7 @@ function finish(){
  finished=true;ending=performance.now()/1000;clearInput();
  inspectDirt(false);bird=false;camera.goal=1;
  camera.endView={x:camera.x,y:camera.y,z:camera.zoom};
+ if(!paidBefore)leadsWon=[];
  cash+=jobs[site].pay;completed.add(site);prestige=completed.size;saveGear();meter();
  progress(1);$('game').classList.add('finished');run();
 }
@@ -1035,9 +1071,10 @@ function openRecords(scores){
  $('savePane').hidden=scores;$('scorePane').hidden=!scores;
  $('recordTitle').textContent=scores?'High scores':'Saved games';
  if(scores){
-  $('copyMessage').textContent='';$('entryText').hidden=true;
+  $('submitMessage').textContent='';
   $('currentScore').textContent=prestige+' prestige · '+money(earnings())+' earned';
-  $('copyForm').hidden=$('shareNote').hidden=prestige===0;
+  $('submitForm').hidden=$('shareNote').hidden=prestige===0;
+  if(!prestige)$('currentScore').textContent='Finish a job to submit a score.';
   showScores(true);
  }else{
   $('saveMessage').textContent='';$('saveName').value=careerName;
@@ -1115,37 +1152,53 @@ $('fresh').onclick=async()=>{
  if(!confirm('Start a new business? Named saves stay here. Unsaved progress will be lost.'))return;
  applyCareer({cash:0});saveGear();wasPaused=false;closeRecords();await startJob(0);
 };
-function showScores(isPublic){
+let scoreView=0;
+function renderScores(rows,isPublic){
+ const list=$('scoresList');list.replaceChildren();
+ for(const [i,score] of rows.entries()){
+  const row=part('div','');row.className='rank';
+  row.append(part('i',i+1),part('b',score.name),part('span',score.prestige+' prestige'),part('strong',money(score.earnings)));
+  list.append(row);
+ }
+ if(!rows.length)list.append(part('p',isPublic?'No public scores yet.':'Finish a job to set your first score.'));
+}
+async function showScores(isPublic){
+ const view=++scoreView;
  $('publicTab').setAttribute('aria-pressed',String(isPublic));
  $('personalTab').setAttribute('aria-pressed',String(!isPublic));
  $('contribute').hidden=!isPublic;
- const rows=isPublic?publicScores.submissions:personalScores();
- const list=$('scoresList');list.replaceChildren();
- const seen=new Set();
- for(const score of [...rows].sort(rankOrder)){
-  if(seen.has(score.name))continue;
-  seen.add(score.name);
-  const row=part('div','');row.className='rank';
-  row.append(part('i',seen.size),part('b',score.name),part('span',score.prestige+' prestige'),part('strong',money(score.earnings)));
-  list.append(row);
+ if(!isPublic){renderScores(personalScores().sort(rankOrder),false);return}
+ const list=$('scoresList');
+ list.replaceChildren(part('p','Loading scores…'));
+ try{
+  const board=await scoreRequest();
+  if(view===scoreView)renderScores(board.scores,true);
+ }catch{
+  if(view!==scoreView)return;
+  const retry=part('button','Retry');retry.onclick=()=>showScores(true);
+  list.replaceChildren(part('p','Couldn’t load public scores.'),retry);
  }
- if(!seen.size)list.append(part('p',isPublic?'No public scores yet.':'Finish a job to set your first score.'));
 }
 $('publicTab').onclick=()=>showScores(true);
 $('personalTab').onclick=()=>showScores(false);
-$('copyForm').onsubmit=async event=>{
+$('submitForm').onsubmit=async event=>{
  event.preventDefault();
- const name=$('publicName').value.trim();
- if(!name||!prestige)return;
- const entry=JSON.stringify({name,prestige,earnings:earnings()}).replaceAll('<','\\u003c')+(publicScores.submissions.length?',':'');
- $('entryText').value=entry;$('entryText').hidden=false;
- try{
-  await navigator.clipboard.writeText(entry);
-  $('copyMessage').textContent='Copied. Paste the entry in scores.js to propose it.';
- }catch{
-  $('entryText').focus();$('entryText').select();
-  $('copyMessage').textContent='Copy the selected entry to propose it on GitHub.';
+ const name=$('publicName').value.trim().normalize('NFC');
+ const message=$('submitMessage'),button=$('submitScore');
+ if(button.disabled||!prestige)return;
+ if(!name||name.length>24||/[\p{Cc}\p{Cf}<>]/u.test(name)){
+  message.textContent='Use a nickname of up to 24 characters without angle brackets.';return
  }
+ const entry={name,prestige,earnings:earnings()};
+ button.disabled=true;message.textContent='Submitting…';
+ try{
+  const board=await scoreRequest(entry);
+  const rank=board.scores.findIndex(s=>s.name.toLowerCase()===name.toLowerCase())+1;
+  if(!$('contribute').hidden){++scoreView;renderScores(board.scores,true)}
+  message.textContent=!rank?'Score submitted. Outside the top 100.':
+   board.improved?'Score posted. Rank #'+rank+'.':'This nickname already has an equal or higher score.';
+ }catch{message.textContent='Couldn’t confirm submission. You can try again.'}
+ finally{button.disabled=false}
 };
 addEventListener('hashchange',()=>{if(location.hash==='#scores')openRecords(true)});
 

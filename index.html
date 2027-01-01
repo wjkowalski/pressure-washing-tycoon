@@ -74,6 +74,11 @@
  <div class="recordButtons"><button data-records="saves">Save / load</button><button data-records="scores">High scores</button></div>
  <h3 id="milestone">Choose your next client</h3>
  <div id="offers"></div>
+ <section id="advertising" hidden>
+  <div><strong>Advertising</strong><p id="adStatus" role="status"></p></div>
+  <button id="ad0">Flyers · $10<span>1 extra client</span></button>
+  <button id="ad1">Mailers · $25<span>2 extra clients</span></button>
+ </section>
  <h3>Equipment <span>Upgrade now or save your cash.</span></h3>
  <div id="tools">
   <article><svg viewBox="0 0 32 32"><path d="M3 12h6l5-4h11q4 0 4 4v3H8l-5-1ZM23 15l4 11h-6l-4-11m-6 0 2 5h5M3 10v6"/></svg><strong>Power sprayer</strong><p id="sprayerInfo">50% more cleaning power</p><button id="sprayer" aria-label="Buy power sprayer for $25"></button></article>
@@ -110,13 +115,12 @@
   <div id="contribute">
    <h3>Your score</h3>
    <div id="currentScore"></div>
-   <form id="copyForm">
+   <form id="submitForm">
     <input id="publicName" required maxlength="24" placeholder="Public nickname" aria-label="Public nickname" autocomplete="off">
-    <button class="gold">Copy entry</button>
+    <button class="gold" id="submitScore">Submit</button>
    </form>
-   <p id="shareNote">To propose a public score, copy the entry, then paste it as the first row in <a id="editScores" target="_blank" rel="noopener noreferrer" href="https://github.com/wjkowalski/pressure-washing-tycoon/edit/main/scores.js">scores.js on GitHub</a>. A GitHub account is required. Entries appear after review.</p>
-   <textarea id="entryText" readonly hidden rows="2" aria-label="Score entry"></textarea>
-   <div id="copyMessage" role="status"></div>
+   <p id="shareNote">Your nickname, prestige and earnings will be public. The best score for each nickname counts.</p>
+   <div id="submitMessage" role="status"></div>
   </div>
  </section>
 </dialog>

@@ -27,7 +27,11 @@ Use **Save / load** during a job or on the job board. Give a game a name to save
 
 [Public high scores](https://wjkowalski.github.io/pressure-washing-tycoon/#scores) are ranked by prestige, then lifetime earnings. Each contract grants prestige once. Replays earn cash and buying equipment leaves lifetime earnings intact.
 
-The **This browser** tab records personal bests automatically. To propose a public score, finish a job, open **High scores**, choose a public nickname and click **Copy entry**. Follow the GitHub link and paste the entry first in the submissions array in [scores.js](scores.js). Submit your change for review. The public board shows the best entry for each nickname after publication. Scores are self-reported. Only the nickname, prestige and earnings go into the score entry. Your GitHub account is visible on public contributions.
+The **This browser** tab records personal bests automatically. After completing a job, open **High scores**, enter your public nickname and press **Submit**. No sign-in is required. The game sends your nickname, prestige and lifetime earnings to the score service. Saved games stay in your browser. The public board keeps the top 100 self-reported scores, with the best entry for each nickname. Nicknames are shared, so pick something distinctive.
+
+## Advertising
+
+From the job board, spend $10 of game cash on flyers to attract one extra client, or $25 on mailers to attract two. The offers last until you complete a new contract. Replaying an old job keeps them available. Advertising costs come out of your balance and leave lifetime earnings unchanged.
 
 ## Running locally
 
