@@ -1,3 +1,4 @@
+import { laterJobs } from './campaign.js';
 // Plan coordinates are metres on the ground. These outlines also draw the job board.
 const pi=Math.PI;
 const rect=(x0,z0,x1,z1)=>[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];
@@ -39,3 +40,4 @@ export const jobs=[
  const [x,z,yaw,pitch]=start;
  return {id:i+1,client:clients[i],name,surface,dirt,area,points,material,start:{x,z,yaw,pitch},bands,gum,bounds};
 });
+jobs.push(...laterJobs);

@@ -1,8 +1,13 @@
+import {floorBand} from './campaign.js';
+import {terrain,pose} from './surface.js';
+import {landmark} from './locations.js';
 import {jobs,cedar,lakeside} from './contracts.js';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
-const floorAt=(x,z)=>id===10?(site.bands.find(b=>Math.abs(x)<=b.outer[1][0]&&z>=b.outer[0][1]&&z<=b.outer[2][1])?.y||0):0;
+const large=id>10,high=!!site.elevated;
+const span=Math.max(xmax-xmin,zmax-zmin);
+const floorAt=(x,z)=>large?(site.bands.length>1?floorBand(site,x,z)?.y||0:0):id===10?(site.bands.find(b=>Math.abs(x)<=b.outer[1][0]&&z>=b.outer[0][1]&&z<=b.outer[2][1])?.y||0):0;
 const limits=id===1?[-6.75,6.75,.245,5.95]:[xmin-1.7,xmax+1.7,zmin-1.5,zmax+1.9];
 import * as T from './three.module.min.js';
 const $=id=>document.getElementById(id),play=$('play');
@@ -10,7 +15,7 @@ const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),PI=Math.PI,rand=Math.random;
 let seed=517;
 function fixed(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
-const scene=new T.Scene(),cam=new T.PerspectiveCamera(72,1,.025,90);
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(72,1,large?.045:.025,large?Math.max(160,span*5):90);
 const gpu=new T.WebGLRenderer({canvas:play,antialias:true,powerPreference:'high-performance'});
 gpu.shadowMap.enabled=true;
 gpu.shadowMap.type=T.PCFSoftShadowMap;
@@ -24,6 +29,13 @@ sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
 Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8,near:.05,far:29});
 sun.shadow.normalBias=.009;sun.shadow.bias=-.0002;
 scene.add(sun);
+if(large){
+ scene.fog.density=Math.min(.021,.72/span);
+ const radius=Math.max(12,span*.86);
+ sun.position.set(-radius,1.8*radius,1.3*radius);
+ Object.assign(sun.shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,far:radius*6});
+ sun.shadow.camera.updateProjectionMatrix();
+}
 function resize(){
  const w=play.clientWidth,h=play.clientHeight;
  gpu.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
@@ -321,6 +333,11 @@ function buildLocation(){
   }
   box(coal,x,.52,z-1.972,.76,.18,.064);
  }
+ if(large){
+  landmark({T,scene,site,span,box,pole,orb,geo,item,block,wall,slant,tree,bush,label,shop,garage,home,car,lamp,
+   planter,bollard,shade,upper,shutter,brick,wood,concrete,steel,road,lawn,roof,green,coal,bone,limits,fixed,pose});
+  bake();gpu.shadowMap.needsUpdate=true;return;
+ }
  // The surrounding terrain sits just below the work surface.
  const terrain=gardening?lawn:surface(slice(4),24,24,0x9c9994);
  box(terrain,0,-.116,3,80,.21,80);
@@ -558,10 +575,11 @@ function buildLocation(){
 }
 
 // One plan in world metres drives the mesh, previews, cleaning and remaining dirt.
-const ppm=id===1?240:id<5?160:112;
-const width=Math.round((xmax-xmin)*ppm),height=Math.round((zmax-zmin)*ppm),count=width*height;
+const ppm=large?(site.area<500?64:32):id===1?240:id<5?160:112;
+let sections;
+const width=Math.round((xmax-xmin)*ppm),height=Math.round((zmax-zmin)*ppm),count=large?0:width*height;
 let area=0;
-const pavement=canvas(width,height),paint=pavement.createImageData(width,height);
+const pavement=large?null:canvas(width,height),paint=pavement?.createImageData(width,height);
 const amount=new Float32Array(count),hardness=new Float32Array(count),damp=new Float32Array(count);
 const dirty=new Uint8ClampedArray(count*3),bare=new Uint8ClampedArray(count*3);
 const gumSpots=site.gum,gums=[],specks=[];
@@ -653,6 +671,10 @@ function stains(soil){
  soil.restore();
 }
 function stainMap(){
+ if(large){
+  area=site.area*ppm*ppm;
+  sections=terrain(site,ppm,canvas,slice,plan);slab=sections.mesh;
+ }else{
  const soil=canvas(width,height);
  soil.fillStyle='#604e36';soil.fillRect(0,0,width,height);
  const layer=canvas(width,height);
@@ -694,7 +716,9 @@ function stainMap(){
  surfaceTex=texture(pavement);surfaceTex.minFilter=T.LinearFilter;surfaceTex.generateMipmaps=false;
  surfaceTex.wrapS=surfaceTex.wrapT=T.ClampToEdgeWrapping;
  const groundMat=new T.MeshStandardMaterial({map:surfaceTex,bumpMap:texture(slice(3),width/(ppm*2),height/(ppm*2)),bumpScale:.015,roughness:.8});
- slab=workMesh(groundMat);slab.receiveShadow=true;scene.add(slab);
+ slab=workMesh(groundMat);
+ }
+ slab.receiveShadow=true;scene.add(slab);
  hits.unshift(slab);
  for(const [x,z] of gumSpots){
   const piece=new T.Mesh(new T.SphereGeometry(1,18,9),new T.MeshStandardMaterial({color:0xbb6c65,roughness:.65}));
@@ -702,7 +726,13 @@ function stainMap(){
   piece.position.set(x,floorAt(x,z)+.006,z);piece.receiveShadow=true;piece.castShadow=true;scene.add(piece);gums.push(piece);
  }
 }
+let wetUntil=0;
 function repaint(now){
+ if(large){
+  sections.show(now,highlight);workChanged=now<wetUntil;
+  if(oldHighlight!==highlight)for(const p of gums)p.material.emissive.setHex(highlight?0xffcc17:0);
+  oldHighlight=highlight;return;
+ }
  if(!workChanged&&highlight===oldHighlight)return;
  const out=paint.data;
  let drying=false;
@@ -737,16 +767,20 @@ function wash(hit,dt,now){
  const bx=(player.x-xmin)*ppm,bz=(player.z-zmin)*ppm;
  let lifted=0;
  for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
-  const i=y*width+x;if(!hardness[i])continue;
+  const i=y*width+x;if(!large&&!hardness[i])continue;
   const across=((x-u)*c-(y-o)*s)/rx,along=((x-u)*s+(y-o)*c)/rz;
   const t=len2>0?clamp((across*dx+along*dz)/len2):0;
   const f=1-(across-dx*t)**2-(along-dz*t)**2;
   if(f<=0)continue;
-  if(id===10&&Math.abs(floorAt(xmin+(x+.5)/ppm,zmin+(y+.5)/ppm)-hit.y)>.06)continue;
-  const range=Math.hypot(x-bx,y-bz)/ppm;
+  if((id===10||site.bands.length>1)&&Math.abs(floorAt(xmin+(x+.5)/ppm,zmin+(y+.5)/ppm)-hit.y)>.06)continue;
+  const range=Math.hypot(x-bx,y-bz,high?0:flight.lift*ppm)/ppm;
   if(range>=1.5)continue;
-  damp[i]=now+1.8;
   const pressure=clamp((1.5-range)/(1.5-reach)),max=range<=reach?1:.78*pressure;
+  if(large){
+   const step=sections.cleanAt(x,y,dt*force*clamp(f*2)*pressure/frames,max,now);
+   lifted+=step;done+=step;wetUntil=now+1.88;continue;
+  }
+  damp[i]=now+1.8;
   const before=amount[i];
   if(before>=max)continue;
   const val=Math.min(max,before+dt*force*hardness[i]*clamp(f*2)*pressure/frames);
@@ -767,7 +801,7 @@ function scrape(hit){
 }
 function remainingGum(){return gums.reduce((sum,p)=>sum+Number(p.visible),0)}
 function updateJob(){
- if(done!==area&&area-done<(.0011*ppm*ppm)){
+ if(!large&&done!==area&&area-done<(.0011*ppm*ppm)){
   amount.fill(1);done=area;workChanged=true;
  }
 }
@@ -833,7 +867,7 @@ function toolPose(distance,spray,time){
 function sprayFX(hit,dt){
  const origin=gun.localToWorld(v(0,0,-.484));
  const axis=hit.point.clone().sub(origin),side=v(1,0,0).applyQuaternion(cam.quaternion);
- const up=hit.target?v(Math.sin(player.yaw),0,Math.cos(player.yaw)):axis.clone().cross(side).normalize();
+ const up=hit.target&&!high?v(Math.sin(player.yaw),0,Math.cos(player.yaw)):axis.clone().cross(side).normalize();
  const width=nozzleWidth(),depth=nozzleDepth();
  for(let i=0;i<84;i++){
   const t=rand()**1.8,e=Math.min(1,t+.09+rand()*.45),a=rand()*PI*2,r=rand()**1.15;
@@ -913,41 +947,53 @@ const board=$('board'),modal=$('modal');
 const padded=num=>String(num).padStart(2,'0');
 const targetURL=j=>{
  const link=new URL(location.href);
- link.searchParams.set('job',j.id);return link.href;
+ link.hash='';link.searchParams.set('job',j.id);return link.href;
 };
 function setupBoard(){
  $('title').textContent=$('siteName').textContent=site.name;
  document.title='Pressure Washing Tycoon · '+site.name;
  play.setAttribute('aria-label',site.name+'. Click to look around or use the arrow keys.');
  $('gum').textContent=site.dirt;
- $('number').textContent='Job '+padded(id)+'   /   '+site.area+' m²';
+ $('number').textContent='Job '+padded(id)+'   /   '+site.area.toLocaleString('en-US')+' m²';
  $('surface').textContent=site.surface;
- $('quote').textContent='$'+site.area*25;$('swap').disabled=!site.gum.length;
+ $('quote').textContent=money(site.area*2500);$('swap').disabled=!site.gum.length;
  for(const j of jobs){
   const a=document.createElement('a'),thumb=canvas(232,152);
   const [l,r,t,b]=j.bounds;
   const rotate=b-t>r-l;
   thumb.translate(116,76);
   if(rotate)thumb.rotate(-PI/2);
-  thumb.scale(15.3,15.3);thumb.translate(-(r+l)/2,-(b+t)/2);
-  thumb.lineWidth=.084;plan(thumb,j,'#edbd62','#ffe3ab');
-  a.href=targetURL(j);
+  const factor=Math.min(15.3,209/Math.max(b-t,r-l),130/Math.min(b-t,r-l));
+  thumb.scale(factor,factor);thumb.translate(-(r+l)/2,-(b+t)/2);
+  thumb.lineWidth=1.3/factor;plan(thumb,j,'#edbd62','#ffe3ab');
+  a.href=targetURL(j);a.dataset.id=j.id;
   if(j===site){
    a.setAttribute('aria-current','page');
    a.onclick=e=>{e.preventDefault();closeBoard()};
   }
   const copy=document.createElement('div');
-  for(const [tag,value] of [['b',padded(j.id)+' · '+j.name],['span',j.surface],['em',j.area+' m²  ·  $'+j.area*25+'  ·  +'+j.points+' prestige']]){
+  for(const [tag,value] of [['b',padded(j.id)+' · '+j.name],['span',j.surface],['em',j.area.toLocaleString('en-US')+' m²  ·  '+money(j.area*2500)+'  ·  +'+j.points+' prestige']]){
    const line=document.createElement(tag);line.textContent=value;copy.append(line);
   }
   a.append(thumb.canvas,copy);$('offers').append(a);
  }
 }
+function updateAvailability(){
+ for(const a of $('offers').querySelectorAll('a')){
+  const job=jobs[Number(a.dataset.id)-1],locked=needsPack(job);
+  a.classList.toggle('locked',locked);
+  if(locked){a.removeAttribute('href');a.setAttribute('aria-disabled','true')}
+  else{a.href=targetURL(job);a.removeAttribute('aria-disabled')}
+  a.querySelector('b').textContent=padded(job.id)+' · '+job.name+(ledger.completed.includes(job.id)?' ✓':'');
+ }
+}
 function openBoard(){
+ updateAvailability();
  clearInput();if(document.pointerLockElement===play)document.exitPointerLock();
  if(modal.open)modal.close();
  $('warning').textContent=!finished&&(done>0||remainingGum()<gums.length)?'Switching jobs clears your progress on this job.':'Gold shows the area to wash. Missed dirt costs prestige and can cost you the entire payment.';
  board.showModal();
+ $('offers').querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
 }
 function closeBoard(){board.close();if(finished)showDialog(true);else play.focus()}
 $('browse').onclick=$('list').onclick=openBoard;
@@ -963,7 +1009,8 @@ function overview(){
  ctx.lineWidth=2/scale;plan(ctx,site,'#56766a','#d0ddd5');
  ctx.fillStyle='#ff4175';
  const dot=Math.max(.01,4/scale);
- for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+ if(large)sections.overview(ctx);
+ else for(let y=0;y<height;y++)for(let x=0;x<width;x++){
   const i=y*width+x;if(hardness[i]&&amount[i]<1){
    ctx.fillRect(xmin+x/ppm,zmin+y/ppm,dot,dot);x+=Math.max(0,Math.floor(dot*ppm*.64)-1);
   }
@@ -1010,6 +1057,7 @@ function invoice(){
  finished=true;
  receipt=assess(left);
  readLedger();
+ if(receipt.paid&&!ledger.completed.includes(site.id))ledger.completed.push(site.id);
  ledger.cash+=receipt.paid;ledger.prestige+=receipt.change;
  saveLedger();showDialog(true);
 }
@@ -1031,14 +1079,14 @@ const shop=$('shop');
 const costs={
  sprayer:[75,175,650,1800,5400,15700,43000,112000,280000],
  nozzle:[75,210,710,2000,6100,16200,46000,116000,289000],
- hose:[75]
+ hose:[75],pack:[18000,39000,85000]
 };
 const patterns=[
  {name:'Round',width:1,depth:1,force:1,color:0xffb837},
  {name:'Focused jet',width:.47,depth:.47,force:3,color:0xff5932},
  {name:'Wide fan',width:1.85,depth:.51,force:.68,color:0x56c9ef}
 ];
-const gear={sprayer:0,nozzle:0,hose:0};
+const gear={sprayer:0,nozzle:0,hose:0,pack:0};
 let mode=0,locked=false,connected=false;
 const power=()=>1+.5*gear.sprayer;
 const widthScale=()=>1+.4*Math.max(0,gear.nozzle-1);
@@ -1051,6 +1099,7 @@ function loadGear(){
   const level=ledger.gear?.[item];
   gear[item]=Number.isInteger(level)?clamp(level,0,costs[item].length):0;
  }
+ ledger.completed=[...new Set((Array.isArray(ledger.completed)?ledger.completed:[]).filter(i=>Number.isInteger(i)&&jobs[i-1]))];
  if(!gear.nozzle)mode=0;
  if(!gear.hose)connected=false;
 }
@@ -1059,17 +1108,20 @@ function saveLedger(){
  try{localStorage.setItem(bookKey,JSON.stringify(ledger));stored=true}catch{stored=false}
  balances();
 }
+function packLocked(){return !gear.pack&&ledger.completed.length<70}
 function offer(item){return (costs[item][gear[item]]||0)*100}
 function displayShop(message=''){
  $('storeCash').textContent=money(ledger.cash);
  for(const item in costs){
   const level=gear[item],price=offer(item),button=$(item);
   $(item+'Level').textContent=level&&item!=='hose'?'Lv. '+level:'';
-  button.disabled=!price||price>ledger.cash;
+  button.disabled=!price||price>ledger.cash||(item==='pack'&&packLocked());
   button.classList.toggle('owned',!price);
   button.textContent=price?(level?'Upgrade · ':'Buy · ')+money(price):item==='hose'?'Owned':'Max level';
   button.setAttribute('aria-label',button.closest('article').querySelector('h3').textContent+' · '+button.textContent);
  }
+ $('packInfo').textContent=packLocked()?ledger.completed.length+' of 70 different paid jobs completed.':gear.pack===3?'65 seconds of flight. Press F to fly.':'Press F to fly for '+[20,40,65][gear.pack]+' seconds. Glide down safely when fuel runs out.';
+ if(packLocked())$('pack').textContent='Locked';
  const boost=(value,step)=>'×'+value.toFixed(1)+' → ×'+(value+step).toFixed(1);
  $('sprayerInfo').textContent=!gear.sprayer?'50% more cleaning power. Level 2 adds spray lock.':
   offer('sprayer')?'Power '+boost(power(),.5)+(gear.sprayer===1?'. Unlock spray lock with L.':'. Spray lock available.'):'Power ×'+power()+' with spray lock.';
@@ -1092,16 +1144,16 @@ function buy(item){
  const before=gear[item];
  readLedger();
  const price=offer(item);
- if(before!==gear[item]||!price||price>ledger.cash||!stored){
+ if((item==='pack'&&packLocked())||before!==gear[item]||!price||price>ledger.cash||!stored){
   equipmentUI();displayShop('Balance and equipment refreshed.');return;
  }
- ledger.cash-=price;gear[item]++;
+ const oldCapacity=capacity();ledger.cash-=price;gear[item]++;
  saveLedger();
  if(!stored){
   ledger.cash+=price;gear[item]--;ledger.gear={...gear};balances();
  }
- equipmentUI();
- displayShop(item==='hose'?'Hose purchased. Press R at the job to connect.':
+ flight.fuel+=capacity()-oldCapacity;fuelUI();equipmentUI();updateAvailability();
+ displayShop(item==='pack'?'Jet pack fitted. Press F to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
   item==='nozzle'?'Nozzle fitted. Press N to change the spray.':
   gear.sprayer===2?'Sprayer upgraded. Press L to lock the spray.':'Power sprayer fitted.');
 }
@@ -1154,6 +1206,61 @@ $('nozzleMode').onclick=cycleNozzle;
 $('lock').onclick=toggleLock;
 
 
+// Flight is in the same metre coordinates as the nozzle. On a facade the
+// flight path follows the wall, including the changing width of the pyramid.
+const flight={mode:'ground',fuel:0,lift:0,manual:false};
+const capacity=()=>[0,20,40,65][gear.pack];
+const needsPack=j=>!!j?.elevated&&!gear.pack;
+function fuelUI(){
+ const active=flight.mode;
+ $('fly').hidden=!gear.pack;
+ $('fly').disabled=active==='fall'||active==='fill';
+ $('fly').firstElementChild.textContent=({air:'Land',ground:'Jet pack',fall:'Gliding',fill:'Refuelling'})[active]+' · '+Math.ceil(flight.fuel)+'s';
+}
+function fly(){
+ if(!gear.pack||finished||board.open||modal.open||shop.open)return;
+ if(flight.mode==='ground'){flight.mode='air';flight.manual=false;focus=true}
+ else if(flight.mode==='air')flight.mode='fall';
+ fuelUI();
+}
+$('fly').onclick=fly;
+function advanceFlight(dt,forward){
+ const max=high?zmax-zmin-.11:3.1;
+ if(flight.mode==='air'){
+  flight.fuel=Math.max(0,flight.fuel-dt);
+  if(forward)flight.manual=true;
+  const direction=flight.manual?forward:1;
+  const rate=flight.manual&&(mp||locked||keys.has('Space'))?1.65:Math.max(3,max/14);
+  flight.lift=clamp(flight.lift+direction*rate*dt,0,max);
+  if(!flight.fuel||(!flight.lift&&forward<0))flight.mode='fall';
+ }else if(flight.mode==='fall'){
+  flight.lift=Math.max(0,flight.lift-dt*Math.max(1.5,max/15));
+  if(flight.lift===0)flight.mode='fill';
+ }else if(flight.mode==='fill'){
+  flight.fuel=Math.min(capacity(),flight.fuel+capacity()*dt/4);
+  if(flight.fuel>=capacity())flight.mode='ground';
+ }
+ fuelUI();
+}
+function onFace(dt,side){
+ player.z=zmax-.076-flight.lift;
+ player.x+=side*dt*1.65;
+ const cuts=[];
+ const loop=site.bands[0].outer;
+ for(let j=0;j<loop.length;j++){
+  const [a,c]=loop[j],[b,d]=loop[(j+1)%loop.length];
+  if((c>player.z)!==(d>player.z))cuts.push(a+(player.z-c)*(b-a)/(d-c));
+ }
+ if(cuts.length>=2)player.x=clamp(player.x,Math.min(...cuts)+.01,Math.max(...cuts)-.01);
+ cam.position.set(...pose(site,player.x,player.z,1.54));
+ cam.rotation.set(player.pitch,player.yaw,0,'YXZ');
+ const slope=id===100?.906:id===96?1.34:PI/2;
+ const angle=id===98?player.x*2*PI/(xmax-xmin):0;
+ cam.quaternion.premultiply(new T.Quaternion().setFromEuler(new T.Euler(slope,angle,0,'YXZ')));
+ cam.updateMatrixWorld();
+}
+
+
 const player={x:0,z:2.7,yaw:0,pitch:-.5};
 const keys=new Set(),ray=new T.Raycaster(),direction=v();
 let started=false,finished=false,down=false,mp=false,fp=false,turning=false,focus=false,mouseRequested=false;
@@ -1163,7 +1270,7 @@ function say(msg,seconds=1.7){
  savedNote=msg;noteUntil=performance.now()/1000+seconds;
 }
 function view(){
- if(finished)return;
+ if(finished)return;focus=true;
  down=!down;
  if(down){previousLook=player.pitch;player.pitch=-PI/2}
  else player.pitch=previousLook;
@@ -1171,12 +1278,13 @@ function view(){
  $('view').firstElementChild.textContent=down?'Look ahead':'Look down';
 }
 function aim(dx,dy){
+ if(dx||dy)focus=true;
  if(down||finished||$('modal').open)return;
  player.yaw-=dx*.00225;player.pitch=clamp(player.pitch-dy*.00225,-PI/2,1.34);
 }
 function swapTool(){
  if(finished||filling||!gums.length)return;
- setLock(false);scraping=!scraping;lastHit=null;
+ setLock(false);focus=true;scraping=!scraping;lastHit=null;
  $('swap').classList.toggle('on',scraping);
  $('swap').firstElementChild.textContent=scraping?'Washer':'Scraper';
  $('action').textContent=scraping?'Scrape':'Spray';
@@ -1193,8 +1301,10 @@ function clear(x,z){
  return !blocks.some(([a,b,c,d])=>x>a-.07&&x<b+.07&&z>c-.07&&z<d+.07);
 }
 function move(dt){
- const side=+keys.has('KeyD')-keys.has('KeyA'),forward=+keys.has('KeyW')-keys.has('KeyS');
+ const side=+keys.has('KeyD')-keys.has('KeyA');let forward=+keys.has('KeyW')-keys.has('KeyS');
  if(!down)aim(655*dt*(+keys.has('ArrowRight')-keys.has('ArrowLeft')),540*dt*(+keys.has('ArrowDown')-keys.has('ArrowUp')));
+ if(flight.mode!=='ground'){advanceFlight(dt,forward);forward=0}
+ if(high){onFace(dt,side);return}
  const step=dt*1.65/Math.max(1,Math.hypot(side,forward));
  const ca=Math.cos(player.yaw),sa=Math.sin(player.yaw);
  const x=clamp(player.x+(ca*side-sa*forward)*step,limits[0],limits[1]);
@@ -1202,14 +1312,15 @@ function move(dt){
  if(clear(x,player.z))player.x=x;
  if(clear(player.x,z))player.z=z;
  velocity+=(Number(!!(side||forward))-velocity)*Math.min(1,dt*12);stride+=dt*velocity*10;
- cam.position.set(player.x,1.54+(id===1?-clamp((player.z-1.97)*6)*.132:floorAt(player.x,player.z))+Math.sin(stride)*velocity*.012,player.z);
+ cam.position.set(player.x,1.54+flight.lift+(id===1?-clamp((player.z-1.97)*6)*.132:floorAt(player.x,player.z))+Math.sin(stride)*velocity*.012,player.z);
  cam.rotation.set(player.pitch,player.yaw,0,'YXZ');cam.updateMatrixWorld();
 }
 function reset(){
  receipt=null;
+ Object.assign(flight,{mode:'ground',fuel:capacity(),lift:0,manual:false});fuelUI();
  Object.assign(player,site.start);
  finished=false;down=false;scraping=false;filling=false;tank=12;lastHit=null;
- amount.fill(0);damp.fill(0);done=0;workChanged=true;specks.length=0;
+ sections?.reset();amount.fill(0);damp.fill(0);done=0;workChanged=true;specks.length=0;
  keys.clear();mp=highlight=focus=false;noteUntil=0;velocity=stride=0;
  $('action').textContent='Spray';
  for(let p of gums)p.visible=true;
@@ -1233,12 +1344,12 @@ function showDialog(complete){
   modal.querySelector('h2').textContent='Restart this job?';
   modal.querySelector('p').textContent='This resets the surface and backpack without sending an invoice.';
  }
- $('confirm').textContent=complete?(jobs[id]?'Next job · '+jobs[id].name:'Job board'):'Restart';
- $('again').hidden=!complete;$('list').hidden=!complete||!jobs[id];$('cancel').hidden=complete;
+ $('confirm').textContent=complete?(jobs[id]&&!needsPack(jobs[id])?'Next job · '+jobs[id].name:'Job board'):'Restart';
+ $('again').hidden=!complete;$('list').hidden=!complete||!jobs[id]||needsPack(jobs[id]);$('cancel').hidden=complete;
  modal.showModal();
 }
 $('confirm').onclick=()=>{
- if(finished){if(jobs[id])location.assign(targetURL(jobs[id]));else openBoard()}
+ if(finished){if(jobs[id]&&!needsPack(jobs[id]))location.assign(targetURL(jobs[id]));else openBoard()}
  else $('again').click();
 };
 $('cancel').onclick=()=>{$('modal').close();play.focus()};
@@ -1277,6 +1388,7 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();if(!e.repeat){if(shop.open)shop.close();else openShop()}return;
  }
  if(finished||modal.open||board.open||shop.open)return;
+ if(e.code==='KeyF'){e.preventDefault();if(!e.repeat)fly();return}
  if(e.code==='KeyN'||e.code==='KeyL'){
   e.preventDefault();if(!e.repeat){if(e.code==='KeyN')cycleNozzle();else toggleLock()}return;
  }
@@ -1298,7 +1410,12 @@ function contact(){
  ray.set(cam.position,direction);ray.far=5;
  const q=down?ray.intersectObject(slab,false)[0]||ray.intersectObjects(hits,false)[0]:ray.intersectObjects(hits,false)[0];
  if(!q)return null;
- const normal=q.object===slab?v(0,1,0):q.face.normal.clone();
+ const normal=q.face.normal.clone();
+ if(high){
+  if(q.object!==slab)return null;
+  const work=v(xmin+q.uv.x,.003,zmin+q.uv.y);
+  return {target:true,point:q.point,work,distance:q.distance,normal,range:Math.hypot(player.x-work.x,player.z-work.z)};
+ }
  if(q.object!==slab){
   const m=new T.Matrix4();
   if(q.object.isInstancedMesh)q.object.getMatrixAt(q.instanceId,m);
@@ -1308,7 +1425,7 @@ function contact(){
  const target=q.object===slab||Math.abs(q.point.y)<.015&&normal.y>.99&&
    q.point.x>=xmin-.15&&q.point.x<=xmax+.15&&q.point.z>=zmin-.15&&q.point.z<=zmax+.15;
  return {target,point:q.point,distance:q.distance,normal,
-  range:Math.hypot(player.x-q.point.x,player.z-q.point.z)};
+  range:Math.hypot(player.x-q.point.x,player.z-q.point.z,flight.lift)};
 }
 function update(dt,time){
  move(dt);
@@ -1324,7 +1441,7 @@ function update(dt,time){
  if(spray){
   const t=connected?dt:Math.min(tank,dt);
   if(!connected){tank=Math.max(0,tank-t);if(!tank&&locked)setLock(false)}
-  if(onWalk&&inRange)lifted=wash(hit.point,t,time);
+  if(onWalk&&inRange)lifted=wash(hit.work||hit.point,t,time);
  }
  if(!spray||!onWalk||!inRange)lastHit=null;
  if(input&&scraping&&onWalk&&close&&scrape(hit.point))say('Gum removed',.65);
@@ -1344,20 +1461,43 @@ function update(dt,time){
  $('center').hidden=!focus||highlight;
  if(filling)notice='Refilling backpack…';
  else if(!connected&&!tank&&!scraping)notice=gear.hose?'Backpack empty · R to connect hose':'Backpack empty · R to refill';
- else if(!focus)notice='Walk with W A S D  ·  V to look down';
+ else if(!focus)notice=high?'F to fly · W / S to climb or descend · V to face the surface':'Walk with W A S D  ·  V to look down';
  else if(!notice&&time<noteUntil)notice=savedNote;
 
  if(highlight)notice='';
  if($('status').textContent!==notice)$('status').textContent=notice;
 }
+const arrival=cam.clone(false);
+function renderJob(){
+ if(!large||focus||highlight||usingWater||locked||flight.mode!=='ground'){
+  cam.visible=true;gpu.render(scene,cam);return;
+ }
+ // The preview uses a separate camera. The player's feet and nozzle stay put.
+ const w=xmax-xmin,d=zmax-zmin,cx=(xmax+xmin)/2,cz=(zmax+zmin)/2;
+ const distance=Math.max(w/cam.aspect,d*.89);
+ arrival.aspect=cam.aspect;arrival.updateProjectionMatrix();cam.visible=false;
+ if(id===79){arrival.position.set(w*.57,w*.55,w*1.42);arrival.lookAt(0,w*.6,0)}else if(high){
+  const [x,y,z]=pose(site,cx,cz);
+  const extent=Math.max(w/cam.aspect,d);
+  arrival.position.set(.35*extent,y*.98,z+1.13*extent);
+  arrival.lookAt(x,y,z);
+ }else if([16,21,27,28,40,55,58,69,89].includes(id)){
+  arrival.position.set(xmin*.51,Math.min(3.96,.19*d+1.54),zmax+1.26);
+  arrival.lookAt(cx,.27,cz);
+ }else{
+  arrival.position.set(cx+.31*distance,Math.max(3.08,distance*.83),zmax+.484*distance);
+  arrival.lookAt(cx,.04*distance,cz+.052*d);
+ }
+ gpu.render(scene,arrival);cam.visible=true;
+}
 let lastView='';
 function frame(ms){
  const dt=clamp((ms-previous)/1000,0,.06);previous=ms;
  if(!modal.open&&!board.open&&!shop.open&&!finished){
-  const active=mp||locked||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||highlight!==oldHighlight;
+  const active=flight.mode!=='ground'||mp||locked||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||highlight!==oldHighlight;
   const viewKey=[player.yaw,player.pitch,play.width,play.height,scraping,focus].join(',');
   if(active||viewKey!==lastView){
-   update(dt,ms/1000);gpu.render(scene,cam);lastView=active?'':viewKey;
+   update(dt,ms/1000);renderJob();lastView=active?'':viewKey;
   }else if(savedNote&&ms/1000>=noteUntil){
    savedNote='';update(0,ms/1000);
   }
@@ -1366,7 +1506,7 @@ function frame(ms){
 }
 async function start(){
  atlas.src='./street.webp';await atlas.decode();
- readLedger();setupBoard();if(id===1)buildStreet();else buildLocation();stainMap();buildTools();reset();started=true;play.focus({preventScroll:true});requestAnimationFrame(frame);
+ readLedger();if(needsPack(site)){location.replace(targetURL(jobs[0])+'#board');return}setupBoard();if(id===1)buildStreet();else buildLocation();stainMap();buildTools();reset();started=true;play.focus({preventScroll:true});if(location.hash==='#board')openBoard();requestAnimationFrame(frame);
 }
 start().catch(error=>{$('status').textContent='Street could not load. Open in a browser with WebGL enabled.';console.error(error)});
 
