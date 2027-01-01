@@ -422,18 +422,40 @@ const completed=new Set();
 let cash=0,prestige=0,connected=false,reserve=capacity,filling=false,fan=.76,paidBefore=false;
 const money=n=>'$'+n.toLocaleString('en-US');
 const areaLabel=j=>j.area.toLocaleString('en-US')+' m²';
+let careerName='';
+const bestKey='pressure-washing-tycoon.highscores.v1';
+function career(){
+ return {cash,completed:[...completed],...gear,name:careerName};
+}
+function applyCareer(data){
+ cash=data.cash;careerName=data.name||'';
+ for(const item in gear)gear[item]=Number.isInteger(data[item])?clamp(data[item],0,costs[item].length):0;
+ completed.clear();
+ for(const n of data.completed||[])if(Number.isInteger(n)&&jobs[n])completed.add(n);
+ prestige=completed.size;
+}
 try{
  const old=JSON.parse(localStorage.getItem(saveKey));
- if(old&&Number.isSafeInteger(old.cash)&&old.cash>=0){
-  cash=old.cash;
-  for(const item in gear)if(Number.isInteger(old[item]))gear[item]=clamp(old[item],0,costs[item].length);
-  for(const n of old.completed||[])if(Number.isInteger(n)&&jobs[n])completed.add(n);
-  prestige=completed.size;
- }
+ if(old&&Number.isSafeInteger(old.cash)&&old.cash>=0)applyCareer(old);
 }catch{$('storageNotice').hidden=false}
+function earnings(){
+ let earned=cash;
+ for(const item in gear)for(let i=0;i<gear[item];i++)earned+=costs[item][i];
+ return earned;
+}
+const rankOrder=(a,b)=>b.prestige-a.prestige||b.earnings-a.earnings;
+function personalScores(){
+ try{return JSON.parse(localStorage.getItem(bestKey))||[]}catch{return []}
+}
 function saveGear(){
- try{localStorage.setItem(saveKey,JSON.stringify({cash,completed:[...completed],...gear}))}
- catch{$('storageNotice').hidden=false}
+ try{
+  localStorage.setItem(saveKey,JSON.stringify(career()));
+  if(!prestige)return;
+  const score={name:careerName||'My business',prestige,earnings:earnings()};
+  const list=personalScores(),prior=list.find(row=>row.name===score.name);
+  if(prior&&rankOrder(prior,score)<=0)return;
+  localStorage.setItem(bestKey,JSON.stringify([...list.filter(row=>row!==prior),score].sort(rankOrder)));
+ }catch{$('storageNotice').hidden=false}
 }
 function waterPressure(){return connected?1:reserve>0&&!filling?.80:0}
 function cleaningRate(px,py){return patterns[mode].force*20.7*(1+.5*gear.sprayer)*waterPressure()*reach(px,py)/(1+.024*site)}
@@ -521,7 +543,7 @@ async function startJob(id){
  try{
   photo.src=job.art;await Promise.all([photo.decode(),lance.decode()]);
   makeScenery();prepare();ready=true;begin();play.focus({preventScroll:true});
- }catch(e){$('hint').style.opacity=1;$('hint').textContent='Could not load the job. Reload to try again.';console.error(e)}
+ }catch(e){$('notice').textContent='Could not load the job. Reload to try again.';console.error(e)}
 }
 // Hardened gum is a distinct contact tool task and survives the water jet.
 let gum=[],scraping=false;
@@ -536,11 +558,13 @@ function setupGum(){
  scraperUI();
 }
 function scraperUI(){
- $('trigger').hidden=gear.sprayer<2||scraping;
- $('scrape').hidden=!gum.length;
+ $('trigger').hidden=gear.sprayer<2;
+ $('trigger').disabled=scraping;
+ $('scrape').hidden=!jobs[site].gum;
+ $('scrape').disabled=!gum.length;
  $('scrape').setAttribute('aria-pressed',String(scraping));
  $('scrapeLabel').textContent=(scraping?'Washer':'Scraper')+' · '+gum.length;
- $('gumTip').hidden=!gum.length;
+ $('useTool').textContent=scraping?'Hold to scrape':'Hold to spray';
 }
 function switchTool(){
  if(!ready||paused||finished||!gum.length||filling)return;
@@ -646,11 +670,10 @@ function meter(){
  $('kind').textContent=connected?'Hose':'Backpack';
  $('backpack').title=(gear.sprayer?'Power sprayer':'Compact sprayer')+' · '+(gear.nozzle?'Adjustable nozzle':'Round nozzle');
  $('rating').textContent=Math.round(100*waterPressure())+'% pressure';
- $('tap').hidden=connected;
  $('line').toggleAttribute('hidden',!connected||!jobs[site].tap);
- $('tap').disabled=paused||finished||filling||(!gear.hose&&reserve>=capacity);
- $('tapText').textContent=gear.hose?'Connect hose':filling?'Filling…':'Refill';
- $('tap').title=(gear.hose?'Connect hose':'Refill backpack')+' at the spigot (R)';
+ $('tap').disabled=connected||paused||finished||filling||(!gear.hose&&reserve>=capacity);
+ $('tapText').textContent=connected?'Hose connected':gear.hose?'Connect hose':filling?'Filling…':'Refill';
+ $('tap').title=connected?'Hose connected':(gear.hose?'Connect hose':'Refill backpack')+' at the spigot (R)';
  $('notice').textContent=paused||finished||scraping?'':filling?'Refilling backpack…':empty?
    (gear.hose?'Backpack empty · Connect the hose':'Backpack empty · Refill at the spigot'):'';
 }
@@ -675,7 +698,7 @@ function toggleLock(){
  play.focus({preventScroll:true});run();
 }
 $('trigger').onclick=toggleLock;
-let pointer=null,hold=false,ready=false,paused=false,finished=false,ending=0,seen=false;
+let pointer=null,hold=false,ready=false,paused=false,finished=false,ending=0;
 let lastTime=0,anim=0,percent=-1,contact=false;
 function run(){if(!anim&&ready)anim=requestAnimationFrame(loop)}
 function clearInput(){
@@ -691,9 +714,9 @@ function progress(q){
  $('fill').style.width=clamp(q)*100+'%';
 }
 function begin(){
- clearInput();paused=finished=seen=false;ending=0;lifted=0;
+ clearInput();paused=finished=false;ending=0;lifted=0;
  connected=false;filling=false;reserve=capacity;meter();
- $('game').classList.remove('finished');$('panel').hidden=true;$('hint').style.opacity=1;
+ $('game').classList.remove('finished');$('panel').hidden=true;
  drops=[];clouds=[];wet.clearRect(0,0,W,H);waterTime=0;
  dirt.set(tileArea);dirtyTiles=0;
  for(const area of tileArea)if(area)dirtyTiles++;
@@ -799,7 +822,6 @@ function placeCamera(cx,cy,z){
  const halfW=W/(2*z),halfH=H/(2*z);
  camera.x=clamp(cx,yardX+halfW,yardX+yardW-halfW);camera.y=clamp(cy,yardY+halfH,yardY+yardH-halfH);
  camera.left=camera.x-halfW;camera.top=camera.y-halfH;camera.zoom=z;
- $('wide').hidden=z===1&&!bird;
  if(bird){overhead(z);return}
  $('scene').style.transform='translate('+(-100*camera.left*z/W)+'%,'+(-100*camera.top*z/H)+'%) scale('+z+')';
 }
@@ -828,7 +850,7 @@ function fullView(){
  play.focus({preventScroll:true});run();
 }
 $('wide').onclick=fullView;
-$('game').addEventListener('wheel',e=>{
+$('stage').addEventListener('wheel',e=>{
  if(!ready||paused||finished||e.metaKey)return;
  e.preventDefault();
  // Trackpads and Magic Mouse report small pixel increments. Other wheels
@@ -872,6 +894,7 @@ function release(e){
 play.onpointerup=play.onpointercancel=play.onlostpointercapture=release;
 play.oncontextmenu=e=>e.preventDefault();
 addEventListener('keydown',e=>{
+ if(records.open)return;
  if(e.code==='Escape'&&paused){dismiss();return}
  if(!ready||paused||finished||e.metaKey||e.ctrlKey||e.altKey||e.target.tagName==='BUTTON')return;
  if(e.code==='KeyL'){if(!e.repeat)toggleLock();return}
@@ -925,7 +948,6 @@ function loop(ms){
  g.clearRect(0,0,W,H);evaporate(now);
  if(down){
   camera.overview=false;
-  if(!seen){seen=true;$('hint').style.opacity=0}
   if(scraping){
    scrape(contact?u:px,contact?v:py,px,py);sprayProgress();
   }else{
@@ -962,4 +984,170 @@ function loop(ms){
  }
  if((flight.mode!=='ground'&&!paused&&!finished)||(camera.zoom!==camera.goal&&!paused&&!finished)||(filling&&!paused)||contact||keys.size||aimX!==x||aimY!==y||waterTime||drops.length||clouds.length||ending)run();
 }
-if(prestige>0)jobBoard();else startJob(0);
+// Store the full washing layer separately so browsing saves only reads small summaries.
+let database;
+async function saveDatabase(){
+ if(database)return database;
+ database=await new Promise((resolve,reject)=>{
+  const open=indexedDB.open('pressure-washing-tycoon.saves',1);
+  open.onupgradeneeded=()=>{
+   open.result.createObjectStore('games',{keyPath:'name'});
+   open.result.createObjectStore('surfaces');
+  };
+  open.onsuccess=()=>resolve(open.result);
+  open.onerror=()=>reject(open.error);
+ });
+ return database;
+}
+function waitFor(request){
+ return new Promise((resolve,reject)=>{
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+ });
+}
+function snapshot(name){
+ const job=ready&&!finished?{site,percent,connected,reserve,filling,mode,scraping,gum,
+   flight,player,bird,camera,lifted,dirtyTiles,dirt}:null;
+ return {...career(),name,job,when:Date.now()};
+}
+function restoreSurface(data,coat){
+ layer.set(coat);dirt.set(data.dirt);lifted=data.lifted;dirtyTiles=data.dirtyTiles;
+ const c=clean.data,d=grime.data;
+ for(let y=130;y<=971;y++)for(let x=x0[y];x<x1[y];x++){
+  const i=y*W+x,p=i*4,m=blend(layer[i]);
+  for(let k=p;k<p+3;k++)pixels[k]=d[k]+(c[k]-d[k])*m;
+ }
+ ground.putImageData(frame,0,0);
+ reserve=data.reserve;connected=data.connected;filling=data.filling;
+ gum=data.gum;scraping=data.scraping;setNozzle(data.mode);
+ Object.assign(player,data.player);Object.assign(flight,data.flight);
+ if(data.bird)lookDown(false);
+ Object.assign(camera,data.camera);placeCamera(camera.x,camera.y,camera.zoom);
+ flightUI();scraperUI();meter();sprayProgress();run();
+}
+const records=$('records');
+let wasPaused=false;
+function openRecords(scores){
+ if(!records.open){
+  wasPaused=paused;paused=true;clearInput();inspectDirt(false);
+  records.showModal();
+ }
+ $('savePane').hidden=scores;$('scorePane').hidden=!scores;
+ $('recordTitle').textContent=scores?'High scores':'Saved games';
+ if(scores){
+  $('copyMessage').textContent='';$('entryText').hidden=true;
+  $('currentScore').textContent=prestige+' prestige · '+money(earnings())+' earned';
+  $('copyForm').hidden=$('shareNote').hidden=prestige===0;
+  showScores(true);
+ }else{
+  $('saveMessage').textContent='';$('saveName').value=careerName;
+  $('saveName').focus();$('saveName').select();listSaves();
+ }
+}
+function closeRecords(){
+ records.close();
+ if(location.hash==='#scores')history.replaceState(null,'',location.pathname+location.search);
+}
+records.onclose=()=>{
+ paused=wasPaused;
+ if(ready&&!paused&&!finished){play.focus({preventScroll:true});run()}
+};
+$('closeRecords').onclick=closeRecords;
+records.oncancel=e=>{e.preventDefault();closeRecords()};
+document.querySelectorAll('[data-records]').forEach(b=>b.onclick=()=>openRecords(b.dataset.records==='scores'));
+function part(tag,value){
+ const element=document.createElement(tag);element.textContent=value;return element;
+}
+async function listSaves(){
+ const list=$('savedList');list.replaceChildren();
+ try{
+  const db=await saveDatabase();
+  const saves=await waitFor(db.transaction('games').objectStore('games').getAll());
+  list.replaceChildren();
+  if(!saves.length)list.append(part('p','No named games yet.'));
+  for(const save of saves.sort((a,b)=>b.when-a.when)){
+   const row=part('div',''),info=part('div',''),load=part('button','Load');
+   row.className='saveRow';
+   const progress=save.job?jobs[save.job.site].street+' · '+save.job.percent+'%':'Job board';
+   info.append(part('b',save.name),part('span',progress+' · '+money(save.cash)+' · '+save.completed.length+' prestige'));
+   load.onclick=()=>loadGame(save.name);row.append(info,load);list.append(row);
+  }
+ }catch{$('saveMessage').textContent='Saved games are unavailable. Check browser storage permissions.'}
+}
+$('saveForm').onsubmit=async event=>{
+ event.preventDefault();
+ const name=$('saveName').value.trim(),message=$('saveMessage');
+ if(!name){message.textContent='Enter a game name.';return}
+ const button=$('saveForm').querySelector('button');
+ button.disabled=true;
+ try{
+  const db=await saveDatabase();
+  const prior=await waitFor(db.transaction('games').objectStore('games').getKey(name));
+  if(!records.open||prior!==undefined&&!confirm('Replace the saved game “'+name+'”?'))return;
+  const save=snapshot(name);
+  const tx=db.transaction(['games','surfaces'],'readwrite');
+  tx.objectStore('games').put(save);
+  if(save.job)tx.objectStore('surfaces').put(layer,name);
+  else tx.objectStore('surfaces').delete(name);
+  await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=reject});
+  careerName=name;saveGear();
+  message.textContent='Saved “'+name+'” in this browser.';await listSaves();
+ }catch{message.textContent='Could not save. Check available browser storage.'}
+ finally{button.disabled=false}
+};
+async function loadGame(name){
+ if(!confirm('Load “'+name+'”? Unsaved progress will be lost.'))return;
+ try{
+  const db=await saveDatabase(),tx=db.transaction(['games','surfaces']);
+  const [save,coat]=await Promise.all([waitFor(tx.objectStore('games').get(name)),waitFor(tx.objectStore('surfaces').get(name))]);
+  if(!records.open)return;
+  if(!save||save.job&&coat?.length!==N)throw Error('Incomplete save');
+  applyCareer(save);
+  if(save.job){
+   await startJob(save.job.site);
+   if(!ready)throw Error('Job unavailable');
+   restoreSurface(save.job,coat);
+  }else jobBoard();
+  wasPaused=paused;saveGear();closeRecords();
+ }catch{$('saveMessage').textContent='Could not load this game. Try again.'}
+}
+$('fresh').onclick=async()=>{
+ if(!confirm('Start a new business? Named saves stay here. Unsaved progress will be lost.'))return;
+ applyCareer({cash:0});saveGear();wasPaused=false;closeRecords();await startJob(0);
+};
+function showScores(isPublic){
+ $('publicTab').setAttribute('aria-pressed',String(isPublic));
+ $('personalTab').setAttribute('aria-pressed',String(!isPublic));
+ $('contribute').hidden=!isPublic;
+ const rows=isPublic?publicScores.submissions:personalScores();
+ const list=$('scoresList');list.replaceChildren();
+ const seen=new Set();
+ for(const score of [...rows].sort(rankOrder)){
+  if(seen.has(score.name))continue;
+  seen.add(score.name);
+  const row=part('div','');row.className='rank';
+  row.append(part('i',seen.size),part('b',score.name),part('span',score.prestige+' prestige'),part('strong',money(score.earnings)));
+  list.append(row);
+ }
+ if(!seen.size)list.append(part('p',isPublic?'No public scores yet.':'Finish a job to set your first score.'));
+}
+$('publicTab').onclick=()=>showScores(true);
+$('personalTab').onclick=()=>showScores(false);
+$('copyForm').onsubmit=async event=>{
+ event.preventDefault();
+ const name=$('publicName').value.trim();
+ if(!name||!prestige)return;
+ const entry=JSON.stringify({name,prestige,earnings:earnings()}).replaceAll('<','\\u003c')+(publicScores.submissions.length?',':'');
+ $('entryText').value=entry;$('entryText').hidden=false;
+ try{
+  await navigator.clipboard.writeText(entry);
+  $('copyMessage').textContent='Copied. Paste the entry in scores.js to propose it.';
+ }catch{
+  $('entryText').focus();$('entryText').select();
+  $('copyMessage').textContent='Copy the selected entry to propose it on GitHub.';
+ }
+};
+addEventListener('hashchange',()=>{if(location.hash==='#scores')openRecords(true)});
+
+if(prestige>0){saveGear();jobBoard()}else startJob(0);
+if(location.hash==='#scores')openRecords(true);
