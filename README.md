@@ -4,6 +4,8 @@
 
 Start outside Ortiz Bodega with a backpack of water, a round nozzle and a scraper. Wash the sidewalk and scrape off all five pieces of gum to earn your first $25. Spend it on an adjustable nozzle, a stronger sprayer or a hose. Work your way through 100 contracts to the Great Pyramid of Giza.
 
+Each contract has its own footprint and area. Later contracts take more passes with the same nozzle. The game compresses real-world distances so even the largest sites fit on screen. Hold H to see the remaining dirt around curves, pools and planting beds. Older named saves keep the original surface for the job in progress.
+
 ## Controls
 
 | Input | Action |

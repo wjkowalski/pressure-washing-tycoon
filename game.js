@@ -38,13 +38,89 @@ function footprint(i,y){
  return [761-701*f,775+705*f];
 }
 const palettes={brick:'#b9785b',tile:'#d4cabb',steps:'#dcc5a6',stone:'#caba9a',metal:'#97a7ac',road:'#73777b',wood:'#bf8958',court:'#ae674f',pool:'#74bdc3',tennis:'#4a8c99',helipad:'#747e86',mosaic:'#d8bc85',concrete:'#b9b6ac'};
+// Project the same outline for the paving, the dirt layer and collision.
+let oldLayout=false,sitePlan=null,jobScale=1;
+const washable=new Uint8Array(N);
+function projectedPlan(id,top){
+ const plan=plans[id+1];
+ if(oldLayout||!plan)return null;
+ const [a,b]=footprint(id,top),[c,d]=footprint(id,971);
+ const coordinates=plan.replace(/(-?\d+) (-?\d+)/g,(_,across,down)=>{
+  const y=top+(971-top)*down/100;
+  const l=a+(c-a)*down/100,r=b+(d-b)*down/100;
+  return (l+(r-l)*across/100)+' '+y;
+ });
+ return new Path2D(coordinates);
+}
+function outline(b,path){
+ b.save();
+ b.lineJoin='round';b.shadowColor='#15130fb0';b.shadowBlur=10;b.shadowOffsetY=6;
+ b.strokeStyle='#423f35';b.lineWidth=24;b.stroke(path);
+ b.shadowColor='transparent';b.strokeStyle='#a8a08c';b.lineWidth=19;b.stroke(path);
+ b.strokeStyle='#d3cbb8';b.lineWidth=6;b.stroke(path);
+ b.restore();
+}
+function surround(b,mat,y){
+ const water=mat==='pool'||[28,30,33,66,70,74,85].includes(site);
+ const grass=site===1||site===2||['brick','stone','court','tennis','mosaic'].includes(mat);
+ const [base,light,dark]=water?['#245666','#7cb7bd','#133b47']:
+  grass?['#434c29','#b1af52','#202c12']:['#393a38','#8a867a','#131513'];
+ const grain=document.createElement('canvas');grain.width=384;grain.height=256;
+ const ctx=grain.getContext('2d');ctx.fillStyle=base;ctx.fillRect(0,0,384,256);
+ for(let i=0;i<26500;i++){
+  const x=fixed()*384,v=fixed()*256;
+  ctx.globalAlpha=.06+fixed()*.28;ctx.fillStyle=fixed()>.52?light:dark;
+  ctx.fillRect(x,v,water?3+fixed()*24:1+fixed()*2,water?.6:1+fixed()*(grass?4:2));
+ }
+ b.fillStyle=b.createPattern(grain,'repeat');b.fillRect(yardX,y,yardW,yardH);
+ const shadow=b.createLinearGradient(0,y,250,971);
+ shadow.addColorStop(0,'#0c100b88');shadow.addColorStop(.6,'#0c100b00');shadow.addColorStop(1,'#0c100b44');
+ b.fillStyle=shadow;b.fillRect(yardX,y,yardW,yardH);
+}
+function maskPlan(){
+ washable.fill(0);
+ if(!sitePlan)return;
+ marks.clearRect(0,0,W,H);
+ marks.fillStyle='#fff';marks.fill(sitePlan,'evenodd');
+ const cells=marks.getImageData(0,0,W,H).data;
+ for(let i=0;i<N;i++)washable[i]=cells[i*4+3]>=128;
+ marks.clearRect(0,0,W,H);
+}
 let lot;
 function makeScenery(){
  const b=yard.getContext('2d'),job=jobs[site],mat=job.material;
  yard.width=yardW;yard.height=yardH;
- if(site<4||site>=94){b.drawImage(photo,...job.crop,0,0,yardW,yardH);return}
- const surfaceTop=273+site%4*13;
- lot={surfaceTop,side:17+site*11%63,taper:mat==='steps'?36:mat==='wood'?202:75+site*37%211};
+ const surfaceTop=site<4?130:oldLayout?273+site%4*13:Math.round(329-1.43*site);
+ const pad=oldLayout?17+site*11%63:Math.round(125-site*1.08);
+ lot={surfaceTop,side:pad,taper:mat==='steps'?36:mat==='wood'?202:75+site*37%211};
+ sitePlan=projectedPlan(site,surfaceTop);
+ seed=41421+site*11;
+ if(site<4||site>=94){
+  b.drawImage(photo,...job.crop,0,0,yardW,yardH);
+  if(sitePlan){
+   b.save();b.translate(-yardX,-yardY);
+   const [l,r]=footprint(site,130),[a,z]=footprint(site,971);
+   const cutout=new Path2D();
+   const margin=site===1?60:10;
+   cutout.moveTo(l-margin,130);cutout.lineTo(r+margin,130);cutout.lineTo(z+margin,971);cutout.lineTo(a-margin,971);cutout.closePath();
+   b.save();b.clip(cutout);surround(b,mat,130);
+   if(site<3){
+    // Continue the lawn up to each new stone border.
+    const patch=document.createElement('canvas');patch.width=288;patch.height=448;
+    const ctx=patch.getContext('2d');
+    for(const flip of [1,-1])for(const turn of [1,-1]){
+     ctx.setTransform(flip,0,0,turn,flip<0?288:0,turn<0?448:0);
+     ctx.drawImage(yard,12-yardX,203-yardY,144,224,0,0,144,224);
+    }
+    b.globalAlpha=.77;b.fillStyle=b.createPattern(patch,'repeat');b.fillRect(0,130,W,841);
+   }
+   b.restore();
+   outline(b,sitePlan);b.clip(sitePlan,'evenodd');
+   b.drawImage(photo,...job.crop,yardX,yardY,yardW,yardH);
+   b.restore();
+  }
+  return;
+ }
  b.save();b.translate(-yardX,-yardY);
  b.fillStyle='#384239';b.fillRect(yardX,yardY,yardW,yardH);
  b.drawImage(photo,...job.crop,yardX,yardY,yardW,surfaceTop-yardY);
@@ -54,12 +130,18 @@ function makeScenery(){
  const trapezoid=(left,right,base,finish)=>{
   b.beginPath();b.moveTo(left,surfaceTop);b.lineTo(right,surfaceTop);b.lineTo(finish,971);b.lineTo(base,971);b.closePath();
  };
- b.fillStyle=mat==='wood'?'#355c67':'#494641';b.fillRect(yardX,surfaceTop,yardW,yardH);
- b.lineWidth=19;b.strokeStyle='#827b70';trapezoid(l-10,r+10,edge-10,W-edge+10);b.stroke();
- b.save();trapezoid(l,r,edge,W-edge);b.clip();
- b.fillStyle=palettes[mat]||'#bcb9b0';b.fillRect(0,surfaceTop,W,710);
- const columns={brick:12,wood:4,pool:20,tile:8,metal:5,steps:3,stone:5,mosaic:16,concrete:3}[mat]||1;
- const rows={brick:12,wood:16,pool:15,tile:6,metal:4,steps:9,stone:5,mosaic:12,concrete:3}[mat]||1;
+ if(sitePlan){
+  surround(b,mat,surfaceTop);outline(b,sitePlan);
+  b.save();b.clip(sitePlan,'evenodd');
+ }else{
+  b.fillStyle=mat==='wood'?'#355c67':'#494641';b.fillRect(yardX,surfaceTop,yardW,yardH);
+  b.lineWidth=19;b.strokeStyle='#827b70';trapezoid(l-10,r+10,edge-10,W-edge+10);b.stroke();
+  b.save();trapezoid(l,r,edge,W-edge);b.clip();
+ }
+ b.fillStyle=palettes[mat]||'#bcb9b0';b.fillRect(0,surfaceTop,W,972-surfaceTop);
+ const density=oldLayout?1:1+site*.018;
+ const columns=Math.round(density*({brick:12,wood:4,pool:20,tile:8,metal:5,steps:3,stone:5,mosaic:16,concrete:3}[mat]||1));
+ const rows=Math.round(density*({brick:12,wood:16,pool:15,tile:6,metal:4,steps:9,stone:5,mosaic:12,concrete:3}[mat]||1));
  const Y=k=>surfaceTop+(971-surfaceTop)*(.58*k/rows+.42*(k/rows)**2);
  const X=(k,v)=>W/2+(k/columns-.5)*(r-l+2*lot.taper*(v-surfaceTop)/(971-surfaceTop));
  for(let row=0;row<rows;row++){
@@ -124,7 +206,7 @@ const x0=new Int16Array(H),x1=new Int16Array(H);
 // Each property uses the same washing model and its own stains.
 // Work in driveway coordinates so the tire paths follow the perspective.
 function prepare(){
- tileArea.fill(0);total=0;seed=32772+site*5432;
+ maskPlan();tileArea.fill(0);total=0;let coverage=0;seed=32772+site*5432;
  const job=jobs[site],garden=job.stain==='moss'||job.stain==='algae',oilJob=job.stain==='oil';
  const chalk=job.stain==='chalk'||job.stain==='salt',rubber=['rubber','soot','oil'].includes(job.stain);
  const berry=job.stain==='berry',sand=job.stain==='sand';
@@ -135,11 +217,21 @@ function prepare(){
  for(let y=130;y<=971;y++){
   const t=(y-130)/841,[left,right]=footprint(site,y);
   x0[y]=clamp(Math.round(left),0,W);x1[y]=clamp(Math.round(right),0,W);
+  if(sitePlan){
+   let a=0,b=W;
+   while(a<b&&!washable[y*W+a])a++;
+   while(b>a&&!washable[y*W+b-1])b--;
+   x0[y]=a;x1[y]=b;
+  }
   const seam=site===1?Math.min(Math.abs(y-246),Math.abs(y-398),Math.abs(y-611)):site===3?Math.abs(y-456):Math.min(Math.abs(y-393),Math.abs(y-662));
   const z=1420*t/(.52+.48*t),pavement=site>=4&&site<94;
   const centre=site===0?746:764;
+  const weight=1/sq(.80+.43*t);
   for(let x=x0[y];x<x1[y];x++){
-   const i=x+W*y,p=i*4,u=(x-left)/(right-left),a=u*1200;
+   const i=x+W*y;
+   if(sitePlan&&!washable[i])continue;
+   washable[i]=1;coverage+=weight;
+   const p=i*4,u=(x-left)/(right-left),a=u*1200;
    const line=site<4?Math.min(site===1||site===2?Math.abs(x-centre):1000,seam,Math.abs(y-970),Math.abs(y-130)):100;
    const edge=Math.min(a,1200-a);
    const large=noise(a*.006+site*3,z*.004+site*.17),grain=fixed()-.5;
@@ -187,6 +279,12 @@ function prepare(){
    }
   }
  }
+ // Larger sites occupy more spray passes at the same gear level. Compress
+ // real-world distances so landmarks still fit a single playable session.
+ const growth=Math.log(job.area/jobs[0].area);
+ const work=1+.65*growth+.19*growth*growth;
+ jobScale=oldLayout?1/(1+.032*site):Math.sqrt(coverage/(474000*work));
+ setNozzle(0);
  frame=ground.createImageData(W,H);pixels=frame.data;
 }
 // Integrate the time under the moving fan at each point, including between frames.
@@ -204,7 +302,7 @@ function strip(x,y,X,Y,dt){
   const by=(v-y)/ry,stop=Math.min(right,x1[v]);
   for(let u=Math.max(left,x0[v]);u<stop;u++){
    const i=v*W+u;
-   if(layer[i]===1)continue;
+   if(!washable[i]||layer[i]===1)continue;
    const bx=(u-x)/rx;
    const h=(bx*ax+by*ay)*inv,perp=bx*bx+by*by-h*h*dd;
    if(perp>=1)continue;
@@ -361,10 +459,13 @@ function showDirt(){
  for(let i=0;i<dirt.length;i++)if(dirt[i]>0){
   const x=(i%tilesAcross)*tileSize,y=Math.floor(i/tilesAcross)*tileSize;
   const top=Math.max(130,y),end=Math.min(972,y+tileSize);
-  if(x>=x0[top]&&x+tileSize<=x1[top])g.fillRect(x,top,tileSize,end-top);
+  if(dirt[i]===tileSize*tileSize)g.fillRect(x,top,tileSize,end-top);
   else for(let row=top;row<end;row++){
-   const left=Math.max(x0[row],x),right=Math.min(x1[row],x+tileSize);
-   if(right>left)g.fillRect(left,row,right-left,1);
+   let start=-1;
+   for(let u=x;u<=x+tileSize;u++){
+    if(u<x+tileSize&&washable[row*W+u]){if(start<0)start=u}
+    else if(start>=0){g.fillRect(start,row,u-start,1);start=-1}
+   }
   }
   if(dirt[i]<32||tileArea[i]<32){
    g.strokeStyle='white';g.lineWidth=2;
@@ -696,13 +797,13 @@ function jobBoard(){
  }
  updateShop();document.title='Pressure Washing Tycoon · Job board';$('board').hidden=false;$('board').scrollTop=0;
 }
-async function startJob(id){
+async function startJob(id,legacy=false){
  if(!eligible(id))return;
- ready=false;site=id;paidBefore=completed.has(id);
+ ready=false;site=id;oldLayout=legacy;paidBefore=completed.has(id);
  const job=jobs[id];
  $('game').inert=false;$('board').hidden=true;$('panel').hidden=true;
  $('jobNumber').textContent=(paidBefore?'Replay ':'Job ')+String(id+1).padStart(2,'0')+'  ·  '+money(job.pay);
- $('street').textContent=job.street;$('surface').textContent=job.surface;
+ $('street').textContent=job.street;$('surface').textContent=job.surface+' · '+areaLabel(job);
  $('game').setAttribute('aria-label','Pressure Washing Tycoon · '+job.street);
  $('track').setAttribute('aria-label',job.surface+' cleaned');
  $('reset').title='Job options';$('reset').setAttribute('aria-label','Job options');
@@ -710,7 +811,6 @@ async function startJob(id){
  [yardX,yardY,yardW,yardH]=job.rect;
  Object.assign(yard.style,{left:yardX/W*100+'%',top:yardY/H*100+'%',width:yardW/W*100+'%',height:yardH/H*100+'%'});
  if(job.tap)$('line').style.transform='translate('+(job.tap[0]-1317)/W*100+'%,'+(job.tap[1]-116)/H*100+'%)';
- setNozzle(0);
  try{
   photo.src=job.art;await Promise.all([photo.decode(),lance.decode()]);
   makeScenery();prepare();ready=true;begin();play.focus({preventScroll:true});
@@ -723,7 +823,16 @@ function setupGum(){
  const n=jobs[site].gum;
  for(let i=0;i<n;i++){
   const y=Math.round(365+444*((i*.618+.08)%1));
-  const x=x0[y]+(x1[y]-x0[y])*(.15+.70*((i*.37+site*.155+.13)%1));
+  let x=x0[y]+(x1[y]-x0[y])*(.15+.70*((i*.37+site*.155+.13)%1));
+  if(sitePlan){
+   // Keep gum on a paved part of this row and clear of the edge of a bed.
+   const fits=u=>[y-19,y,y+19].every(v=>washable[v*W+u]&&washable[v*W+u-19]&&washable[v*W+u+19]);
+   x=Math.round(x);
+   for(let gap=0;gap<W;gap++){
+    if(x+gap<W-19&&fits(x+gap)){x+=gap;break}
+    if(x-gap>=19&&fits(x-gap)){x-=gap;break}
+   }
+  }
   gum.push({x,y,r:13+i%4*2,rot:i*2.65});
  }
  scraperUI();
@@ -945,7 +1054,7 @@ const patterns=[
 let mode=0,depth=.76,bird=false,dragX=0,dragY=0,lastPX=0,lastPY=0;
 function setNozzle(n){
  mode=gear.nozzle?n%patterns.length:0;
- const shape=patterns[mode],base=.76*(1+.4*Math.max(0,gear.nozzle-1))/(1+.032*site);
+ const shape=patterns[mode],base=.76*(1+.4*Math.max(0,gear.nozzle-1))*jobScale;
  fan=base*shape.width;depth=base*shape.depth;
  $('pattern').hidden=!gear.nozzle;
  $('shape').textContent=shape.name+' · '+shape.force+'×';
@@ -1179,7 +1288,7 @@ function waitFor(request){
  });
 }
 function snapshot(name){
- const job=ready&&!finished?{site,percent,connected,reserve,filling,mode,scraping,gum,
+ const job=ready&&!finished?{site,layout:oldLayout?1:2,percent,connected,reserve,filling,mode,scraping,gum,
    flight,player,bird,camera,lifted,dirtyTiles,dirt,crossing,walkDelay}:null;
  return {...career(),name,job,when:Date.now()};
 }
@@ -1189,6 +1298,7 @@ function restoreSurface(data,coat){
  const c=clean.data,d=grime.data;
  for(let y=130;y<=971;y++)for(let x=x0[y];x<x1[y];x++){
   const i=y*W+x,p=i*4,m=blend(layer[i]);
+  if(!washable[i])continue;
   for(let k=p;k<p+3;k++)pixels[k]=d[k]+(c[k]-d[k])*m;
  }
  ground.putImageData(frame,0,0);
@@ -1279,7 +1389,7 @@ async function loadGame(name){
   if(!save||save.job&&coat?.length!==N)throw Error('Incomplete save');
   applyCareer(save);
   if(save.job){
-   await startJob(save.job.site);
+   await startJob(save.job.site,save.job.layout!==2);
    if(!ready)throw Error('Job unavailable');
    restoreSurface(save.job,coat);
   }else jobBoard();
