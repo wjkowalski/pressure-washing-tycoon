@@ -1,7 +1,7 @@
-import {floorBand} from './campaign.js?v=a54a180';
-import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=a54a180';
-import {landmark} from './locations.js?v=a54a180';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=a54a180';
+import {floorBand} from './campaign.js?v=d33d829';
+import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=d33d829';
+import {landmark} from './locations.js?v=d33d829';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=d33d829';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1364,7 +1364,8 @@ function nozzleWidth(){
 const nozzleDepth=()=>.15*widthScale()*patterns[mode].depth*(soaping?1.5:1);
 const streamPower=()=>patterns[mode].force*power()*(connected?1:.8);
 const fullReach=()=>.5*Math.min(1,streamPower());
-const bottle=60,refillCents=2500;
+// Keep the 60-unit bottle used in existing saves. Only the flow changes.
+const bottle=60,refillCents=2500,foamPerSecond=bottle/30;
 let foamDirty=false;
 function flushFoam(){if(foamDirty)saveLedger()}
 function foamPercent(){return Math.min(100,Math.ceil(ledger.foamLeft/bottle*100))+'%'}
@@ -2054,10 +2055,11 @@ function update(dt,time){
   else if(!close)notice='MOVE CLOSER';
  }
  if(spray){
-  const t=Math.min(dt,connected?dt:tank,soaping?ledger.foamLeft:dt);
+  const t=Math.min(dt,connected?dt:tank,soaping?ledger.foamLeft/foamPerSecond:dt);
   if(soaping&&t>0){
    const before=ledger.foamLeft;
-   ledger.foamLeft=Math.max(0,before-t);foamDirty=true;
+   const remaining=before-t*foamPerSecond;
+   ledger.foamLeft=remaining<1e-8?0:remaining;foamDirty=true;
    if(Math.ceil(before)!==Math.ceil(ledger.foamLeft))flushFoam();
    if(!ledger.foamLeft&&locked)setLock(false);
   }
