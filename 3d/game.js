@@ -1,7 +1,7 @@
-import {floorBand} from './campaign.js?v=fcfee4f';
-import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=fcfee4f';
-import {landmark} from './locations.js?v=fcfee4f';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=fcfee4f';
+import {floorBand} from './campaign.js?v=3d2509b';
+import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=3d2509b';
+import {landmark} from './locations.js?v=3d2509b';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=3d2509b';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -779,11 +779,13 @@ function repaint(now){
   const wet=clamp((damp[i]-now)*.56);
   if(wet>0)drying=true;
   const wash=t*t*(3-2*t);
-  const suds=foam ? foam[i]/255*(1-wash*wash) : 0;
+  const depth=foam&&foam[i]>1?foam[i]/255:0;
+  const suds=Math.min(1,depth*1.38);
   for(let q=0;q<3;q++){
    const a=dirty[j+q]+(bare[j+q]-dirty[j+q])*wash;
    const shade=a*(1-wet*.21)+wet*(q===2?13:2);
-   out[k+q]=shade+suds*((q===0?192:q===1?246:234)-shade);
+   const froth=q===0?135+120*depth:q===1?222+36*depth:203+54*depth;
+   out[k+q]=shade+suds*(froth-shade);
   }
  }
  for(const p of gums)p.material.emissive.setHex(highlight?0xffcc17:0x000000);
@@ -813,19 +815,18 @@ function wash(hit,dt,now){
   const range=Math.hypot(x-bx,y-bz,high?0:flight.lift*ppm)/ppm;
   if(range>=1.5)continue;
   const pressure=clamp((1.5-range)/(1.5-reach)),max=range<=reach?1:.78*pressure;
+  const energy=dt*force*clamp(f*2)*pressure/frames;
   if(large){
-   const step=sections.cleanAt(x,y,dt*force*clamp(f*2)*pressure/frames,max,now,soaping?f:0);
+   const step=sections.cleanAt(x,y,energy,max,now,soaping?f:0);
    lifted+=step;done+=step;wetUntil=now+1.88;continue;
   }
   const before=amount[i];
-  if(soaping){
-   if(before<1)foam[i]=Math.max(foam[i],foamAt(x,y,f));
-   continue;
-  }
+  if(foam)foam[i]=foamAt(x,y,soaping?f:0,foam[i],energy);
+  if(soaping)continue;
   damp[i]=now+1.8;
   if(before>=max)continue;
   const rate=deposits?rinseRate(deposits[i],foam[i]):1;
-  const val=Math.min(max,before+dt*force*hardness[i]*rate*clamp(f*2)*pressure/frames);
+  const val=Math.min(max,before+energy*hardness[i]*rate);
   amount[i]=val>.95&&max===1?1:val;
   const delta=amount[i]-before;lifted+=delta;done+=delta;
  }
@@ -857,7 +858,7 @@ function fitted(parent,geometry,c,x,y,z){
 }
 const brass=new T.MeshStandardMaterial({color:0xc79039,metalness:.5,roughness:.32});
 const iron=new T.MeshStandardMaterial({color:0x93a7a9,metalness:.45,roughness:.25});
-let pressureSleeve,selector;
+let pressureSleeve,selector,foamCannon;
 function buildTools(){
  const rubber=0x222a2c,amber=0xf7b638;
  function tube(at,end,r,color,r2=r,n=28){
@@ -877,6 +878,15 @@ function buildTools(){
  tube(.48,.484,.010,black);
  pressureSleeve=tube(.212,.336,.033,iron,.023,12);
  selector=tube(.416,.452,.025,new T.MeshStandardMaterial({color:amber,roughness:.47}),.023,12);
+ // Clip-on foaming head with a translucent-looking mint reservoir.
+ foamCannon=new T.Group();gun.add(foamCannon);
+ const mint=new T.MeshStandardMaterial({color:0x57ebac,roughness:.28,emissive:0x0c6846,emissiveIntensity:.7});
+ const collar=fitted(foamCannon,new T.CylinderGeometry(.028,.034,.065,16),mint,0,0,-.447);
+ collar.rotation.x=PI/2;
+ fitted(foamCannon,new T.CylinderGeometry(.022,.025,.044,14),rubber,0,-.042,-.426);
+ fitted(foamCannon,new T.CylinderGeometry(.031,.049,.033,18),0xe3ffed,0,-.078,-.426);
+ fitted(foamCannon,new T.CylinderGeometry(.049,.047,.108,18),mint,0,-.148,-.426);
+ for(const y of [-.101,-.191])fitted(foamCannon,new T.CylinderGeometry(.05,.05,.009,18),0xeafff6,0,y,-.426);
  fitted(scraper,new T.BoxGeometry(.068,.034,.235),0x282a28,0,0,-.07);
  fitted(scraper,new T.BoxGeometry(.075,.036,.035),amber,0,0,-.173);
  fitted(scraper,new T.BoxGeometry(.172,.012,.126),iron,0,0,-.243);
@@ -896,6 +906,32 @@ const jets=new T.BufferGeometry(),lines=new Float32Array(84*6);
 jets.setAttribute('position',new T.BufferAttribute(lines,3).setUsage(T.DynamicDrawUsage));
 const stream=new T.LineSegments(jets,new T.LineBasicMaterial({color:0xbce9ff,transparent:true,opacity:.40,depthWrite:false,blending:T.AdditiveBlending}));
 stream.frustumCulled=false;scene.add(stream);
+// A flowing plume of rounded, opaque clumps. Individual clumps expand
+// as they leave the foamer instead of flashing along a straight water jet.
+const frothGeo=new T.BufferGeometry(),flecks=new Float32Array(168*3);
+const spread=Array.from({length:168},()=>[rand()*2*PI,Math.sqrt(rand())]);
+frothGeo.setAttribute('position',new T.BufferAttribute(flecks,3).setUsage(T.DynamicDrawUsage));
+const frothJet=new T.Points(frothGeo,new T.ShaderMaterial({
+ vertexShader:`varying float scale;
+ void main(){
+  vec4 p=modelViewMatrix*vec4(position,1.);
+  gl_Position=projectionMatrix*p;
+  scale=fract(float(gl_VertexID)*.618034);
+  gl_PointSize=clamp((12.+scale*22.)/(-p.z),2.,82.);
+ }`,
+ fragmentShader:`varying float scale;
+ void main(){
+  vec2 p=gl_PointCoord*2.-1.;
+  float d=dot(p,p);
+  if(d>=1.)discard;
+  float light=clamp(.66-.31*p.y-.28*p.x-.42*d+scale*.2,0.,1.);
+  vec3 c=mix(vec3(.51,.79,.72),vec3(.99,1.,1.),light);
+  float sparkle=1.-smoothstep(.04,.24,length(p+vec2(.22,.37)));
+  gl_FragColor=vec4(c+.15*sparkle,(1.-smoothstep(.5,1.,d))*.93);
+ }`,
+ transparent:true,depthWrite:false
+}));
+frothJet.frustumCulled=false;frothJet.visible=false;scene.add(frothJet);
 function toolPose(distance,spray,time){
  gun.visible=!scraping;scraper.visible=scraping;
  const aspect=clamp(cam.aspect,.65,1.35);
@@ -907,12 +943,26 @@ function toolPose(distance,spray,time){
  }
 }
 const fringeRay=new T.Raycaster();
-function sprayFX(hit,dt){
+function sprayFX(hit,dt,time){
  const origin=gun.localToWorld(v(0,0,-.484));
  const axis=hit.point.clone().sub(origin),side=v(1,0,0).applyQuaternion(cam.quaternion);
  const up=hit.target&&!high?v(Math.sin(player.yaw),0,Math.cos(player.yaw)):axis.clone().cross(side).normalize();
  const width=nozzleWidth(),depth=nozzleDepth();
+ if(soaping){
+  const travel=time*5.2/Math.max(.7,axis.length());
+  const p=v();
+  for(let j=0;j<spread.length;j++){
+   const f=(j/spread.length+travel)%1,angle=spread[j][0]+time*.82;
+   const radius=spread[j][1]*f;
+   p.copy(origin).addScaledVector(axis,f).addScaledVector(side,width*radius*Math.cos(angle))
+    .addScaledVector(up,depth*radius*Math.sin(angle));
+   p.y+=.18*f*(1-f);
+   p.toArray(flecks,j*3);
+  }
+  frothGeo.attributes.position.needsUpdate=true;
+ }
  for(let i=0;i<84;i++){
+  if(soaping&&(i>=16||!walker?.root.visible||walker.wet))break;
   const t=rand()**1.8,e=Math.min(1,t+.09+rand()*.45);
   // Sample the actual spray cone as well as the centreline, including a wide fan.
   const fringe=dt>0&&i<16&&walker?.root.visible&&!walker.wet;
@@ -927,18 +977,19 @@ function sprayFX(hit,dt){
     if(!fringeRay.intersectObjects(hits,false).length)splash();
    }
   }
+  if(soaping)continue;
   origin.clone().addScaledVector(flow,t).toArray(lines,i*6);
   origin.clone().addScaledVector(flow,e).toArray(lines,i*6+3);
  }
- for(let i=0;i<14;i++){
-  const vel=v(rand()-.5,rand()-.5,rand()-.5).multiplyScalar(2.8);
-  vel.addScaledVector(hit.normal,1.7+rand()*1.4);
+ for(let i=0;i<(soaping?7:14);i++){
+  const vel=v(rand()-.5,rand()-.5,rand()-.5).multiplyScalar(soaping?1.45:2.8);
+  vel.addScaledVector(hit.normal,soaping ? .38+rand()*.74:1.7+rand()*1.4);
   const a=rand()*PI*2,r=rand()*.85;
   const pos=hit.point.clone().addScaledVector(side,width*r*Math.cos(a)).addScaledVector(up,depth*r*Math.sin(a));
-  specks.push({pos,vel,life:.12+rand()*.25,puff:i<3});
+  specks.push({pos,vel,life:.12+rand()*.25,puff:i<3,suds:soaping});
  }
  if(specks.length>particleCount)specks.splice(0,specks.length-particleCount);
- jets.attributes.position.needsUpdate=true;
+ if(!soaping)jets.attributes.position.needsUpdate=true;
 }
 function particles(dt){
  let count=0;
@@ -946,15 +997,15 @@ function particles(dt){
   const p=specks[i];p.life-=dt;
   if(p.life<=0||p.pos.y<-.16){specks.splice(i,1);continue}
   p.vel.y-=dt*9.81;p.pos.addScaledVector(p.vel,p.puff?dt*.3:dt);
-  p.pos.toArray(positions,count*3);sizes[count]=p.puff?98:6;
-  opacity[count++]=p.life*(p.puff?.5:3);
+  p.pos.toArray(positions,count*3);sizes[count]=p.suds?27:p.puff?98:6;
+  opacity[count++]=p.life*(p.suds?2.5:p.puff?.5:3);
  }
  for(let a of Object.values(mistGeo.attributes))a.needsUpdate=true;
  mistGeo.setDrawRange(0,count);
 }
 
 // Filtered airflow, surface splash and a low electric motor. No audio files.
-let ac,master,air,impact,pump,filter,enabled=true,lastAudio=0;
+let ac,master,air,impact,pump,filter,fizz,enabled=true,lastAudio=0,voice='';
 function soundInit(){
  if(!enabled)return;
  try{
@@ -971,6 +1022,28 @@ function soundInit(){
   }
   filter=hiss('lowpass',2900,.32,air);
   hiss('bandpass',620,.8,impact);hiss('bandpass',4700,.65,air);
+  // A separate, soft foam-cannon sound. Filtered air breaks into uneven
+  // bursts with tiny rising pops as bubbles burst. No per-frame audio nodes.
+  fizz=channel();
+  const rate=ac.sampleRate,bufFoam=ac.createBuffer(1,rate*4,rate);
+  const data=bufFoam.getChannelData(0);
+  let low=0,body=0;
+  for(let i=0;i<data.length;i++){
+   const t=i/rate;
+   low+=.12*(rand()*2-1-low);body+=.016*(low-body);
+   const pulse=.65+.22*Math.sin(51*t+2*Math.sin(13*t))+.13*Math.sin(89*t);
+   data[i]=(low-body)*pulse;
+  }
+  for(let i=0;i<data.length;i+=Math.floor(rate*(.012+rand()*.055))){
+   const hz=146+rand()**2*590,len=.026+rand()*.052,volume=.21+rand()*.42;
+   for(let j=0;j<len*rate;j++){
+    const t=j/rate,k=t/len;
+    data[(i+j)%data.length]+=volume*Math.sin(PI*k)*Math.exp(-3*k)*Math.sin(2*PI*hz*t*(1+.4*k));
+   }
+  }
+  const foamNoise=ac.createBufferSource();foamNoise.buffer=bufFoam;foamNoise.loop=true;
+  const diffuser=ac.createBiquadFilter();diffuser.type='lowpass';diffuser.frequency.value=1580;
+  foamNoise.connect(diffuser);diffuser.connect(fizz);foamNoise.start();
   for(const hz of [103,205,308]){
    const o=ac.createOscillator();o.frequency.value=hz;
    const amp=ac.createGain();amp.gain.value=hz===103?.69:.17;
@@ -981,12 +1054,15 @@ function soundInit(){
 function level(a,n,t){a.gain.setTargetAtTime(n,ac.currentTime,t)}
 function sound(on,dirt,speed){
  if(!ac||!master)return;
- if(on&&ac.currentTime-lastAudio<.045)return;
- lastAudio=ac.currentTime;
- level(air,on?.34:0,on?.025:.047);
- level(impact,on?.43+.28*dirt+.13*rand():0,.055);
- level(pump,on?.09:0,on?.07:.12);
- if(on)filter.frequency.setTargetAtTime(2700+500*dirt+speed*.31+rand()*270,ac.currentTime,.08);
+ const next=on?(soaping?'foam':'water'):'';
+ if(next===voice&&on&&ac.currentTime-lastAudio<.045)return;
+ voice=next;lastAudio=ac.currentTime;
+ const water=voice==='water',bubbling=voice==='foam';
+ level(air,water ? .34:0,water ? .025:.04);
+ level(impact,water ? .43+.28*dirt+.13*rand():0,.04);
+ level(pump,water ? .09:bubbling ? .035:0,on ? .07:.1);
+ level(fizz,bubbling ? 1.27:0,bubbling ? .025:.054);
+ if(water)filter.frequency.setTargetAtTime(2700+500*dirt+speed*.31+rand()*270,ac.currentTime,.08);
 }
 $('audio').onclick=()=>{
  enabled=!enabled;$('audio').setAttribute('aria-pressed',String(enabled));
@@ -1253,7 +1329,9 @@ function setLock(value){
 }
 function toolLabel(){
  const name=patterns[mode].name;
- $('tool').textContent=scraping?'Hand scraper':soaping?'Detergent · T to rinse':(mode?name:'Round nozzle')+(locked?' · Locked':'');
+ const fluid=gear.detergent&&stubborn&&!scraping?(soaping?'FOAM':'WATER'):'';
+ $('tool').dataset.fluid=fluid;
+ $('tool').textContent=scraping?'Hand scraper':(fluid?fluid+'  ·  ':'')+(mode?name:'Round nozzle')+(locked?' · Locked':'');
 }
 function equipmentUI(){
  const toggle=$('soap');
@@ -1261,8 +1339,9 @@ function equipmentUI(){
  toggle.disabled=scraping;
  toggle.classList.toggle('on',soaping);
  toggle.setAttribute('aria-pressed',String(soaping));
- toggle.firstElementChild.textContent=soaping?'Rinse':'Detergent';
- stream.material.color.setHex(soaping?0x91ffcd:0xbce9ff);
+ toggle.firstElementChild.textContent=soaping?'Use water':'Use foam';
+ $('action').textContent=scraping?'Scrape':soaping?'Apply foam':stubborn&&gear.detergent?'Rinse':'Spray';
+ foamCannon.visible=soaping;
  $('gum').textContent=site.dirt+(stubborn&&!gear.detergent?' · Detergent in Store':'');
  $('nozzleMode').hidden=!gear.nozzle;
  $('nozzleMode').firstElementChild.textContent=patterns[mode].name;
@@ -1543,7 +1622,7 @@ function reset(){
 }
 function clearInput(){
  if(locked)setLock(false);
- keys.clear();mp=highlight=turning=false;drag=null;lastHit=null;usingWater=false;stream.visible=false;sound(false,0,0);
+ keys.clear();mp=highlight=turning=false;drag=null;lastHit=null;usingWater=false;frothJet.visible=stream.visible=false;sound(false,0,0);
 }
 function showDialog(complete){
  clearInput();
@@ -1673,8 +1752,8 @@ function update(dt,time){
  if(spray||usingWater)sound(spray,clamp(lifted/260),0);
  usingWater=spray;
  toolPose(hit?.distance||4,spray,time);
- stream.visible=spray;
- if(spray)sprayFX(hit,dt);
+ stream.visible=spray&&!soaping;frothJet.visible=spray&&soaping;
+ if(spray)sprayFX(hit,dt,time);
  particles(dt);
  if(input)updateJob();
  repaint(time);overview();

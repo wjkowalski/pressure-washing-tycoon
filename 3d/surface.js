@@ -10,12 +10,16 @@ export function rinseRate(alpha,treated){
  return treated?1+.25*strength:1/(1+11*strength);
 }
 
-// Fixed speckles stay on the surface as the player moves. Feather the spray edge.
-export function foamAt(x,y,falloff){
+// A light pass wets the concrete. More foam builds a dense coat. Water
+// strips it back to 1, the invisible trace that keeps the stain softened.
+export function foamAt(x,y,falloff,old,energy){
+ if(!energy)return old;
+ if(!falloff)return old?Math.max(1,old-Math.ceil(energy*355)):0;
  let h=Math.imul(x,374761393)+Math.imul(y,668265263);
  h=Math.imul(h^(h>>>13),1274126177);
  const grain=(h>>>24)/255;
- return Math.round((128+124*grain)*Math.min(1,falloff*(3+grain*5)));
+ const full=(188+67*grain)*Math.min(1,falloff*(3+grain*5));
+ return Math.max(old,Math.round(Math.min(full,Math.max(old,full*.36)+energy*52)));
 }
 
 // Work coordinates run along the actual face. The washer and the drawing on
@@ -242,8 +246,10 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    soil=mix(soil,ink*.084,deposit);
    vec3 rinsed=original*(1.-.23*clamp(1.-(clock-wetTime)*.55,0.,1.));
    diffuseColor.rgb=mix(soil,rinsed,smoothstep(0.,1.,f));
-   float bubbles=texture2D(foamMask,localUV).r*(.78+g*.22)*(1.-smoothstep(.25,1.,f));
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.53,.92,.83),bubbles);
+   float coatDepth=texture2D(foamMask,localUV).r;
+   float bubbles=smoothstep(.01,.83,coatDepth);
+   vec3 froth=mix(vec3(.29,.69,.58),vec3(.98,1.,1.),smoothstep(.18,1.,coatDepth+g*.19));
+   diffuseColor.rgb=mix(diffuseColor.rgb,froth,bubbles);
    if(inspect>.5&&f<.995)diffuseColor.rgb=vec3(1.1,.018,.155);
    `);
   };
@@ -290,16 +296,15 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   if(!s)return 0;
   if(!s.values)prepare(s);
   const k=x%res+(z%res)*res,old=s.values[k];
-  if(old===outside||old===255)return 0;
+  if(old===outside)return 0;
   if(s.foam){
    const applied=s.foam.image.data;
-   if(foamFalloff){
-    const cover=foamAt(x,z,foamFalloff);
-    if(cover>applied[k]){applied[k]=cover;s.foamy=true;changed.add(s)}
-    return 0;
-   }
+   const cover=foamAt(x,z,foamFalloff,applied[k],energy);
+   if(cover!==applied[k]){applied[k]=cover;s.foamy=true;changed.add(s)}
+   if(foamFalloff)return 0;
    energy*=rinseRate(depositAt(x,z),applied[k]);
   }
+  if(old===255)return 0;
   s.wet.value=now;
   const next=Math.min(limit*255,old+energy*(.55+((x*293^z*317)&255)*.0027)*255);
   if(next<=old)return 0;

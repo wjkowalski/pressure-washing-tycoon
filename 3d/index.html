@@ -127,6 +127,9 @@ aside{gap:clamp(8px,1.65vh,22px)}
 #price small{letter-spacing:.09em;font-size:10px}
 @media(max-height:690px){#price{gap:2px}#quote{font-size:13px}#price small{font-size:9px}#fly{font-size:12px}}
 #soap.on{color:#a2f4d7}
+#lower #tool[data-fluid="FOAM"],#lower #tool[data-fluid="WATER"]{text-shadow:none;font-weight:750;color:#0b2530;box-shadow:0 2px 9px #0004}
+#lower #tool[data-fluid="WATER"]{background:#8cddff}
+#lower #tool[data-fluid="FOAM"]{background:#8fffc0;color:#092d21}
 @media(max-height:770px){#shelf article{padding:8px;gap:10px}#shelf{gap:6px;margin-top:10px}#shelf p{font-size:13px}#shopMessage{margin:8px 0}}
 @media(max-height:625px){#shelf h3{font-size:15px}#shelf article{padding-block:5px}#shelf p{font-size:12px;margin:0}#shop{padding-block:12px}#shopMessage{margin:5px 0}#resume{padding:8px}}
 </style>
@@ -184,6 +187,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <dialog id="board"><div id="boardTop"><div><h2>Job board</h2><b id="boardPrestige"></b></div><div class="line"><button data-store>Store</button><button id="back">Back to job</button></div></div><p id="warning"></p><div id="offers"></div></dialog>
 <dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div class="line">Prestige change<b id="change"></b></div><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=fcfee4f"></script>
+<script type="module" src="./game.js?v=3d2509b"></script>
 </body>
 </html>
