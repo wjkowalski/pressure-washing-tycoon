@@ -1,7 +1,7 @@
-import {floorBand} from './campaign.js?v=260be14';
-import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=260be14';
-import {landmark} from './locations.js?v=260be14';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=260be14';
+import {floorBand} from './campaign.js?v=32c24a3';
+import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=32c24a3';
+import {landmark} from './locations.js?v=32c24a3';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=32c24a3';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -792,15 +792,16 @@ function repaint(now){
  pavement.putImageData(paint,0,0);surfaceTex.needsUpdate=true;workChanged=drying;oldHighlight=highlight;
 }
 let lastHit=null;
-function wash(hit,dt,now){
- const a=lastHit&&lastHit.distanceTo(hit)<.52?lastHit:hit,b=hit;
+function wash(hit,dt,now,brush=0){
+ const foamPass=!brush&&soaping;
+ const a=!brush&&lastHit&&lastHit.distanceTo(hit)<.52?lastHit:hit,b=hit;
  const u=(a.x-xmin)*ppm,o=(a.z-zmin)*ppm,end=(b.x-xmin)*ppm,bot=(b.z-zmin)*ppm;
  // Transform the sweep into nozzle space so a fan rotates with the player.
- const rx=nozzleWidth()*ppm,rz=nozzleDepth()*ppm,radius=Math.max(rx,rz);
+ const rx=(brush||nozzleWidth())*ppm,rz=(brush||nozzleDepth())*ppm,radius=Math.max(rx,rz);
  const c=Math.cos(player.yaw),s=Math.sin(player.yaw);
  const dx=((end-u)*c-(bot-o)*s)/rx,dz=((end-u)*s+(bot-o)*c)/rz;
  const len2=dx*dx+dz*dz,frames=Math.max(1,Math.sqrt(len2));
- const reach=fullReach(),force=streamPower()*20.7;
+ const reach=fullReach(),force=brush?16.5:streamPower()*20.7;
  const left=Math.max(0,Math.floor(Math.min(u,end)-radius)),top=Math.max(0,Math.floor(Math.min(o,bot)-radius));
  const right=Math.min(width,Math.ceil(Math.max(u,end)+radius)),bottom=Math.min(height,Math.ceil(Math.max(o,bot)+radius));
  const bx=(player.x-xmin)*ppm,bz=(player.z-zmin)*ppm;
@@ -812,17 +813,17 @@ function wash(hit,dt,now){
   const f=1-(across-dx*t)**2-(along-dz*t)**2;
   if(f<=0)continue;
   if((id===10||site.bands.length>1)&&Math.abs(floorAt(xmin+(x+.5)/ppm,zmin+(y+.5)/ppm)-hit.y)>.06)continue;
-  const range=Math.hypot(x-bx,y-bz,high?0:flight.lift*ppm)/ppm;
+  const range=brush?0:Math.hypot(x-bx,y-bz,high?0:flight.lift*ppm)/ppm;
   if(range>=1.5)continue;
   const pressure=clamp((1.5-range)/(1.5-reach)),max=range<=reach?1:.78*pressure;
   const energy=dt*force*clamp(f*2)*pressure/frames;
   if(large){
-   const step=sections.cleanAt(x,y,energy,max,now,soaping?f:0);
+   const step=sections.cleanAt(x,y,energy,max,now,foamPass?f:0);
    lifted+=step;done+=step;wetUntil=now+1.88;continue;
   }
   const before=amount[i];
-  if(foam)foam[i]=foamAt(x,y,soaping?f:0,foam[i],energy);
-  if(soaping)continue;
+  if(foam)foam[i]=foamAt(x,y,foamPass?f:0,foam[i],energy);
+  if(foamPass)continue;
   damp[i]=now+1.8;
   if(before>=max)continue;
   const rate=deposits?rinseRate(deposits[i],foam[i]):1;
@@ -830,7 +831,8 @@ function wash(hit,dt,now){
   amount[i]=val>.95&&max===1?1:val;
   const delta=amount[i]-before;lifted+=delta;done+=delta;
  }
- lastHit=hit.clone();workChanged=true;
+ if(!brush)lastHit=hit.clone();
+ workChanged=true;
  return lifted;
 }
 function scrape(hit){
@@ -1170,6 +1172,10 @@ function overview(){
  for(const g of gums)if(g.visible){
   ctx.beginPath();ctx.arc(g.position.x,g.position.z,7/scale,0,2*PI);ctx.fill();
  }
+ if(bot){
+  ctx.fillStyle='#86fff4';ctx.strokeStyle='#10221e';ctx.lineWidth=2/scale;
+  ctx.beginPath();ctx.arc(bot.x,bot.z,6/scale,0,2*PI);ctx.fill();ctx.stroke();
+ }
  ctx.translate(clamp(player.x,xmin-20/scale,xmax+20/scale),clamp(player.z,zmin-20/scale,zmax+20/scale));
  ctx.rotate(-player.yaw);ctx.scale(1/scale,1/scale);ctx.fillStyle='#fff';ctx.strokeStyle='#10221e';ctx.lineWidth=3;
  ctx.beginPath();ctx.moveTo(0,-19);ctx.lineTo(13,13);ctx.lineTo(0,8);ctx.lineTo(-13,13);ctx.closePath();
@@ -1245,7 +1251,7 @@ function slot(action,name,data){
 }
 function snapshot(){
  return {id,ledger,player,flight,mode,connected,tank,filling,soaping,scraping,down,previousLook,
-  zoom:cam.zoom,receipt,done,gum:gums.map(p=>p.visible),amount,foam,tiles:sections?.snapshot()};
+  zoom:cam.zoom,receipt,done,robot:robotSave(),gum:gums.map(p=>p.visible),amount,foam,tiles:sections?.snapshot()};
 }
 async function listSaves(current){
  const names=await slot('list');
@@ -1314,6 +1320,7 @@ function restoreGame(game){
  if(game.down){player.pitch=previousLook;view()}
  if(game.scraping)swapTool();
  focus=true;workChanged=true;
+ if(game.robot)setupRobot(game.robot);
  saveLedger();fuelUI();equipmentUI();
  if(receipt){finished=true;update(0,performance.now()/1000);renderJob();showDialog(true)}
  else say('Game loaded');
@@ -1325,14 +1332,14 @@ const shop=$('shop');
 const costs={
  sprayer:[75,175,650,1800,5400,15700,43000,112000,280000],
  nozzle:[75,210,710,2000,6100,16200,46000,116000,289000],
- hose:[75],detergent:[75],pack:[18000,39000,85000]
+ hose:[75],detergent:[75],robot:[10000,20000,40000],pack:[18000,39000,85000]
 };
 const patterns=[
  {name:'Round',width:1,depth:1,force:1,color:0xffb837},
  {name:'Focused jet',width:.47,depth:.47,force:3,color:0xff5932},
  {name:'Wide fan',width:1.85,depth:.51,force:.68,color:0x56c9ef}
 ];
-const gear={sprayer:0,nozzle:0,hose:0,detergent:0,pack:0};
+const gear={sprayer:0,nozzle:0,hose:0,detergent:0,robot:0,pack:0};
 let mode=0,locked=false,connected=false,soaping=false;
 const power=()=>1+.5*gear.sprayer;
 const widthScale=()=>1+.4*gear.nozzle;
@@ -1384,6 +1391,9 @@ function displayShop(message=''){
   }
   button.setAttribute('aria-label',button.closest('article').querySelector('h3').textContent+' · '+button.textContent);
  }
+ const nextBot=robots[Math.min(gear.robot+1,3)];
+ $('robotInfo').textContent=(!gear.robot?'Washes ground jobs automatically. ':gear.robot<3?'Upgrade to ':'Maximum level · ')+
+  Math.round(nextBot.radius*200)+' cm passes at '+nextBot.speed+' m/s. '+(high?'Ground jobs only.':'P to pause.');
  $('packInfo').textContent=packLocked()?ledger.completed.length+' of 70 different paid jobs completed.':gear.pack===3?'65 seconds of flight. Press F to fly.':'Press F to fly for '+[20,40,65][gear.pack]+' seconds. Glide down safely when fuel runs out.';
  if(packLocked())$('pack').textContent='Locked';
  const boost=(value,step)=>'×'+value.toFixed(1)+' → ×'+(value+step).toFixed(1);
@@ -1419,8 +1429,9 @@ function buy(item){
  if(!stored){
   ledger.cash+=price;gear[item]=before;ledger.foamLeft=oldFoam;ledger.gear={...gear};balances();
  }
+ if(item==='robot'&&stored)setupRobot();
  flight.fuel+=capacity()-oldCapacity;fuelUI();equipmentUI();updateAvailability();
- displayShop(item==='pack'?'Jet pack fitted. Press F to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
+ displayShop(item==='robot'?(high?'Robot ready for your next ground job.':'Robot ready · P to pause or resume. You handle gum and detergent.'):item==='pack'?'Jet pack fitted. Press F to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
   item==='detergent'?'Full bottle · T for foam on oil or rubber stains.':
   item==='nozzle'?'Nozzle fitted. Press N to change the spray.':
   gear.sprayer===2?'Sprayer upgraded. Press L to lock the spray.':'Power sprayer fitted.');
@@ -1460,6 +1471,7 @@ function toolLabel(){
  $('tool').textContent=scraping?'Hand scraper':(fluid?fluid+'  ·  ':'')+(mode?name:'Round nozzle')+(locked?' · Locked':'');
 }
 function equipmentUI(){
+ robotUI();
  const toggle=$('soap');
  toggle.hidden=!gear.detergent||!stubborn;
  toggle.disabled=scraping;
@@ -1500,6 +1512,157 @@ function toggleLock(){
 $('nozzleMode').onclick=cycleNozzle;
 $('lock').onclick=toggleLock;
 
+
+// An independent water-only floor washer. The player's gun, backpack,
+// detergent and scraper are never used by the robot.
+const robots=[null,{radius:.24,speed:.55},{radius:.35,speed:.95},{radius:.47,speed:1.45}];
+let bot=null,robotModel;
+// Clip passes against the actual contract, including islands and courtyards.
+// Connect neighbouring passes only where their paved intervals overlap.
+function robotRoute(radius){
+ const rows=Math.ceil((zmax-zmin)/(1.48*radius)),step=(zmax-zmin)/rows;
+ let prior=[],start;
+ for(let i=0;i<rows;i++){
+  const z=zmax-step*(i+.5),cuts=[];
+  for(const band of site.bands)for(const loop of [band.outer,...band.holes]){
+   let [a,b]=loop[loop.length-1];
+   for(const [x,y] of loop){
+    if((b>z)!==(y>z))cuts.push(a+(x-a)*(z-b)/(y-b));
+    a=x;b=y;
+   }
+  }
+  cuts.sort((a,b)=>a-b);
+  const line=[];
+  for(let k=0;k<cuts.length;k+=2){
+   const left=cuts[k],right=cuts[k+1],last=line.at(-1);
+   if(last&&left-last.r<.001)last.r=right;
+   else line.push({l:left,r:right,z,near:[]});
+  }
+  for(const band of line){
+   const margin=Math.min(.55*radius,(band.r-band.l)/2);
+   band.l+=margin;band.r-=margin;
+   for(const p of prior)if(p.l<=band.r&&p.r>=band.l){
+    band.near.push(p);p.near.push(band);
+   }
+  }
+  if(!start&&line.length)start=line.reduce((a,b)=>Math.abs(b.l+b.r-2*site.start.x)<Math.abs(a.l+a.r-2*site.start.x)?b:a);
+  prior=line;
+ }
+ const route=[];
+ let x=site.start.x;
+ function point(next,z){
+  if(!route.length||x!==next||route.at(-1).z!==z)route.push({x:next,z});
+  x=next;
+ }
+ // Follow each pass end to end, backtracking around holes when needed.
+ let row=start;
+ while(row){
+  const leftFirst=x<(row.l+row.r)/2;
+  point(leftFirst?row.l:row.r,row.z);
+  point(leftFirst?row.r:row.l,row.z);
+  row.used=true;
+  const queue=[row],via=new Map([[row,null]]);
+  let next;
+  for(let k=0;k<queue.length&&!next;k++){
+   const at=queue[k];
+   const gap=b=>Math.abs(x-clamp(x,b.l,b.r));
+   for(const n of at.near.sort((a,b)=>gap(a)-gap(b))){
+    if(via.has(n))continue;
+    via.set(n,at);
+    if(!n.used){next=n;break}
+    queue.push(n);
+   }
+  }
+  const steps=[];
+  for(let n=next;n&&n!==row;n=via.get(n))steps.push(n);
+  for(const n of steps.reverse()){
+   const cross=clamp(x,Math.max(row.l,n.l),Math.min(row.r,n.r));
+   point(cross,row.z);point(cross,n.z);row=n;
+  }
+  row=next;
+ }
+ return route;
+}
+function buildRobot(){
+ const body=new T.Group(),head=new T.Group();
+ scene.add(body);body.add(head);
+ const charcoal=0x1b262b,gold=0xffad18;
+ const disc=(parent,r,h,y,c)=>fitted(parent,new T.CylinderGeometry(r,r,h,36),c,0,y,0);
+ const block=(x,y,z,w,h,d,c)=>fitted(body,new T.BoxGeometry(w,h,d),c,x,y,z);
+ const light=new T.MeshBasicMaterial({color:0x86fff4});
+ const water=new T.MeshBasicMaterial({color:0xadebff,transparent:true,opacity:.48,depthWrite:false});
+ disc(body,.205,.055,.075,charcoal);disc(body,.193,.028,.115,gold);
+ disc(body,.17,.043,.145,charcoal);disc(body,.14,.043,.168,gold);
+ for(const s of [-1,1]){
+  block(s*.144,.076,0,.055,.15,.235,charcoal);
+  for(const z of [-.099,.099]){
+   const wheel=fitted(body,new T.CylinderGeometry(.074,.074,.057,20),charcoal,s*.144,.077,z);
+   wheel.rotation.z=PI/2;
+   fitted(body,new T.CylinderGeometry(.034,.034,.06,12),iron,s*.144,.077,z).rotation.z=PI/2;
+  }
+  block(s*.087,.196,-.02,.013,.012,.103,charcoal);
+ }
+ block(0,.144,.165,.107,.023,.032,light);
+ block(0,.192,-.045,.116,.011,.091,charcoal);
+ for(let i=-2;i<=2;i++)block(0,.2,-.045+i*.017,.078,.006,.006,iron);
+ disc(body,.05,.039,.208,charcoal).position.z=.064;
+ disc(body,.046,.012,.228,light).position.z=.064;
+ disc(body,.047,.009,.239,iron).position.z=.064;
+ fitted(head,new T.BoxGeometry(.45,.027,.034),water,0,.026,0);
+ const mist=fitted(head,new T.RingGeometry(.193,.24,48),water,0,.015,0);
+ mist.rotation.x=-PI/2;
+ return {body,head,light};
+}
+function robotUI(){
+ const button=$('toggleRobot');
+ button.hidden=!gear.robot;
+ button.disabled=high;
+ button.firstElementChild.textContent=high?'Ground only':!bot?'Robot':bot.index>=bot.route.length?'Run again':bot.paused?'Start robot':'Pause robot';
+ button.classList.toggle('on',!!bot&&!bot.paused);
+ if(!robotModel||!bot)return;
+ robotModel.head.visible=!bot.paused;
+ robotModel.light.color.setHex(bot.paused?0xff8b33:0x86fff4);
+}
+function setupRobot(saved){
+ bot=null;
+ if(robotModel)robotModel.body.visible=false;
+ if(gear.robot&&!high){
+  const {radius,speed}=robots[gear.robot];
+  const route=robotRoute(radius);
+  bot={...route[0],route,radius,speed,index:1,paused:false,yaw:0,...saved};
+  robotModel??=buildRobot();
+  const {body}=robotModel;
+  body.visible=true;
+  body.scale.set(radius/.24,1+(gear.robot-1)*.13,radius/.24);
+  body.position.set(bot.x,floorAt(bot.x,bot.z)+.004,bot.z);
+  body.rotation.y=bot.yaw;
+ }
+ robotUI();lastView='';
+}
+function robotSave(){
+ if(!bot)return;
+ const {x,z,index,paused,yaw}=bot;
+ return {x,z,index,paused,yaw};
+}
+function toggleRobot(){
+ if(!bot||finished)return;
+ if(bot.index>=bot.route.length)setupRobot();
+ else{bot.paused=!bot.paused;robotUI();lastView=''}
+}
+$('toggleRobot').onclick=toggleRobot;
+function runRobot(dt,now){
+ if(!bot||bot.paused||dt<=0||document.hidden)return;
+ const target=bot.route[bot.index],dx=target.x-bot.x,dz=target.z-bot.z;
+ const advance=Math.min(1,bot.speed*dt/Math.hypot(dx,dz));
+ bot.x+=dx*advance;bot.z+=dz*advance;
+ const {body,head}=robotModel;
+ const delta=Math.atan2(dx,dz)-bot.yaw;
+ bot.yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,dt*10);
+ body.rotation.y=bot.yaw;head.rotation.y+=dt*16;
+ body.position.set(bot.x,floorAt(bot.x,bot.z)+.004,bot.z);
+ wash(body.position,dt,now,bot.radius);
+ if(advance===1&&++bot.index===bot.route.length){bot.paused=true;robotUI()}
+}
 
 // Flight is in the same metre coordinates as the nozzle. On a facade the
 // flight path follows the wall, including the changing width of the pyramid.
@@ -1745,7 +1908,7 @@ function reset(){
  for(let p of gums)p.visible=true;
  $('view').classList.remove('on');$('swap').classList.remove('on');
  $('view').firstElementChild.textContent='Look down';$('swap').firstElementChild.textContent='Scraper';
- connected=false;setLock(false);equipmentUI();
+ connected=false;setLock(false);setupRobot();equipmentUI();
  gpu.shadowMap.needsUpdate=true;
  updateJob();
 }
@@ -1816,6 +1979,7 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();if(!e.repeat){if(shop.open)shop.close();else openShop()}return;
  }
  if(finished||modal.open||board.open||shop.open)return;
+ if(e.code==='KeyP'){e.preventDefault();if(!e.repeat)toggleRobot();return}
  if(e.code==='KeyT'){e.preventDefault();if(!e.repeat)toggleDetergent();return}
  if(e.code==='KeyF'){e.preventDefault();if(!e.repeat)fly();return}
  if(e.code==='KeyN'||e.code==='KeyL'){
@@ -1900,6 +2064,7 @@ function update(dt,time){
  stream.visible=spray&&!soaping;frothJet.visible=spray&&soaping;
  if(spray)sprayFX(hit,dt,time);
  particles(dt);
+ runRobot(dt,time);
  if(input)updateJob();
  repaint(time);overview();
  waterUI();
@@ -1942,7 +2107,7 @@ function frame(ms){
  const dt=clamp((ms-previous)/1000,0,.06);previous=ms;
  if(!modal.open&&!board.open&&!shop.open&&!saves.open&&!finished){
   const walking=stroll(dt);
-  const active=walking||flight.mode!=='ground'||mp||locked||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||highlight!==oldHighlight;
+  const active=(bot&&!bot.paused)||walking||flight.mode!=='ground'||mp||locked||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||highlight!==oldHighlight;
   const viewKey=[player.yaw,player.pitch,play.width,play.height,scraping,focus].join(',');
   if(active||viewKey!==lastView){
    update(dt,ms/1000);renderJob();lastView=active?'':viewKey;

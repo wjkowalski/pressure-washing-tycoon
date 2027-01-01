@@ -164,6 +164,11 @@ aside{gap:clamp(8px,1.65vh,22px)}
  kbd{line-height:14px}.group small{display:none}
  #totals{font-size:12px}#footer button{font-size:11px}
 }
+#shop[open]{display:flex;flex-direction:column}
+#shelf{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#shop>:not(#shelf){flex-shrink:0}
+@media(max-height:805px){#shop{padding-block:14px}#shelf article{padding:8px;gap:10px}#shelf{gap:6px;margin-top:10px}#shelf p{font-size:13px}#shopMessage{margin:8px 0}}
+@media(max-height:670px){#shelf article{padding-block:5px}#shelf p{font-size:12px;margin:0}#shopMessage{margin:5px 0}}
 </style>
 </head>
 <body>
@@ -183,6 +188,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <button id="nozzleMode" hidden><span>Nozzle</span><kbd>N</kbd></button>
 <button id="lock" aria-pressed="false" hidden><span>Lock spray</span><kbd>L</kbd></button>
 <button id="refill"><span>Refill tank</span><kbd>R</kbd></button>
+<button id="toggleRobot" hidden><span>Pause robot</span><kbd>P</kbd></button>
 <button id="fly" hidden><span>Jet pack</span><kbd>F</kbd></button>
 <button id="inspect">Find dirt<kbd>Hold H</kbd></button>
 </div>
@@ -225,6 +231,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="m14 11 5 1 5 5v5l-3 3h-5l-5-5-1-5ZM17 11l-5-5-6 6 5 5m9 7 4 4 4-4-4-4M9 3 8 1M3 9 1 8M5 5 2 2"/></svg></div><div><h3>Adjustable nozzle <span id="nozzleLevel"></span></h3><p id="nozzleInfo"></p></div><button id="nozzle" data-part="nozzle"></button></article>
 <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="M29 24H14a11 11 0 1 1 11-11c0 4-4 7-8 7h-3a7 7 0 1 1 7-7c0 2-2 3-4 3h-3a3 3 0 1 1 3-3m8 8v6h5v-6z"/></svg></div><div><h3>Garden hose <span id="hoseLevel"></span></h3><p id="hoseInfo"></p></div><button id="hose" data-part="hose"></button></article>
  <article><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 3h8v4H8zM9 7v3l-4 5v12a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V13l-4-4h-8V7M18 12h4l2 3v3h-6zM10 25c-1-6 3-7 7-7 0 4-1 8-7 7zm-1 1 5-5"/></svg></div><div><h3>Eco-friendly Concrete Detergent <span id="detergentLevel"></span></h3><p>T to foam oil and rubber, T again to rinse. Includes 60 seconds of foam. Refills up to $25.</p></div><button id="detergent" data-part="detergent" disabled>Reload to update</button></article>
+ <article><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="17" rx="13" ry="7"/><path d="M3 17v4c0 4 6 7 13 7s13-3 13-7v-4M11 17V9c0-4 10-4 10 0v8c0 3-10 3-10 0ZM11 9c0 3 10 3 10 0M14 15h4"/></svg></div><div><h3>Automatic washing robot <span id="robotLevel"></span></h3><p id="robotInfo"></p></div><button id="robot" data-part="robot" disabled>Reload to update</button></article>
  <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="M4 21V9l4-6 4 6v12zm16 0V9l4-6 4 6v12ZM8 24v5m16-5v5M12 10h8v9h-8Z"/></svg></div><div><h3>Jet pack <span id="packLevel"></span></h3><p id="packInfo"></p></div><button id="pack" data-part="pack"></button></article>
  </div>
  <p id="shopMessage" role="status"></p>
@@ -233,6 +240,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <dialog id="board"><div id="boardTop"><div><h2>Job board</h2><b id="boardPrestige"></b></div><div class="line"><button data-store>Store</button><button id="boardSaves" data-saves>Save / Load</button><button id="back">Back to job</button></div></div><p id="warning"></p><div id="offers"></div></dialog>
 <dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div class="line">Prestige change<b id="change"></b></div><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=260be14"></script>
+<script type="module" src="./game.js?v=32c24a3"></script>
 </body>
 </html>
