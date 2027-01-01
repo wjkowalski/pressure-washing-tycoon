@@ -194,6 +194,7 @@ function strip(x,y,X,Y,dt){
  const c=clean.data,d=grime.data,rate=cleaningRate((x+X)/2,(y+Y)/2);
  const z=.80+.43*clamp(((y+Y)*.5-130)/840);
  const rx=67*z*fan,ry=67*z*depth;
+ if(crossing)checkSplash(x,y,X,Y,rx,ry);
  const ay=(Y-y)/ry,ax=(X-x)/rx,dd=ax*ax+ay*ay,inv=dd>1e-6?1/dd:0;
  const left=Math.max(0,Math.floor(Math.min(x,X)-rx)),right=Math.min(W,Math.ceil(Math.max(x,X)+rx));
  const top=Math.max(130,Math.floor(Math.min(y,Y)-ry)),bottom=Math.min(972,Math.ceil(Math.max(y,Y)+ry));
@@ -422,10 +423,144 @@ const completed=new Set();
 let cash=0,prestige=0,connected=false,reserve=capacity,filling=false,fan=.76,paidBefore=false;
 const money=n=>'$'+n.toLocaleString('en-US');
 const areaLabel=j=>j.area.toLocaleString('en-US')+' m²';
+// One chance on arrival. Only public places with a pedestrian route have foot traffic.
+const walkingSites=new Set([
+ 'Ortiz Bodega','Dawn Bakery','Spin Cycle','Briar Florist','Taco Stop','The Corner Chair',
+ 'Two Slices','Sugar Cone','Highway Diner','Regent Cinema','Route Seven','Glasshouse Row',
+ 'Rocket Park','Sunday Market','Lobster Point','Shellfish Market','Harbour Light','North Beacon',
+ 'Coral Sands','Hillside Theatre','Gallery Square','College Green','Polar Arena','Big Dipper',
+ 'Union Terminal','Island Crossing','Star Hill','Opera Square','Kyoto Garden','Roman Fountain',
+ 'Marrakesh Court','Crystal Gardens','Jaipur Palace','Grand Parterre','Westminster','Sydney Harbour',
+ 'Liberty Island','Champ de Mars','Golden Gate','The Colosseum','Angkor Wat','Championship Bowl',
+ 'The Acropolis','Taj Mahal','Mount Rushmore','Tomorrow Station','The Great Wall','Petra','Corcovado',
+ 'Luxor','St. Peter’s Basilica'
+]);
+let crossing=null,walkDelay=0,complaints=0,remarkTime=0;
+function traffic(){
+ crossing=null;remarkTime=0;$('remark').textContent='';
+ walkDelay=walkingSites.has(jobs[site].street)&&rand()<.20?4+rand()*6:0;
+}
+function walkBy(dt,spraying){
+ if(walkDelay>0&&spraying){
+  walkDelay-=dt;
+  if(walkDelay<=0){
+   const dir=rand()<.5?1:-1;
+   crossing={x:dir===1?-70:W+70,y:590+rand()*160,dir,distance:0,visible:0,upset:0,hit:false};
+  }
+ }
+ const p=crossing;
+ if(p){
+  const speed=p.upset>0?0:205;
+  p.x+=p.dir*speed*dt;p.distance+=speed*dt;p.upset=Math.max(0,p.upset-dt);
+  // Give the player time to see the walker enter, even when zoomed in.
+  const inView=bird?Math.hypot(player.x-p.x,player.y-p.y)<200:
+   p.x>camera.left&&p.x<camera.left+W/camera.zoom&&
+   p.y>camera.top+80/camera.zoom&&p.y-190<camera.top+H/camera.zoom;
+  p.visible=inView?p.visible+dt:0;
+  if(p.x< -80||p.x>W+80)crossing=null;
+ }
+ if(remarkTime>0&&(remarkTime-=dt)<=0)$('remark').textContent='';
+}
+function checkSplash(x,y,X,Y,rx,ry){
+ const p=crossing;
+ if(!p||p.hit||p.visible<.6)return;
+ // Sweep the nozzle footprint over the path of the stroke, including fast passes.
+ const w=rx+21,h=ry+21,dx=(X-x)/w,dy=(Y-y)/h;
+ const hit=height=>{
+  const bx=(p.x-x)/w,by=(p.y-height-y)/h,t=clamp((bx*dx+by*dy)/(dx*dx+dy*dy||1));
+  return sq(bx-dx*t)+sq(by-dy*t)<=1;
+ };
+ if(!(bird?hit(0):[15,50,85,120,155,190,225].some(hit)))return;
+ p.hit=true;p.upset=1.6;remarkTime=3.3;
+ const third=++complaints===3;
+ let note='Splash '+complaints+' of 3';
+ if(third){
+  complaints=0;note=prestige?'−1 prestige':'Prestige stays at 0';
+  prestige=Math.max(0,prestige-1);
+ }
+ $('remark').textContent='“Hey! Watch where you’re spraying!”   ·   '+note;
+ saveGear();
+}
+// The feet plant alternately while the body passes over them.
+function drawWalker(p){
+ const phase=p.distance/210,step=Math.sin(phase*2*PI);
+ const protest=clamp(p.upset*4)*clamp((1.6-p.upset)*6);
+ const sway=Math.sin(phase*4*PI)*2;
+ const oval=(x,y,w,h,color)=>{
+  g.fillStyle=color;g.beginPath();g.ellipse(x,y,w,h,0,0,2*PI);g.fill();
+ };
+ const shape=(path,color)=>{g.fillStyle=color;g.fill(new Path2D(path))};
+ function cloth(x,w,dark,light){
+  const fabric=g.createLinearGradient(x,0,x+w,0);
+  fabric.addColorStop(0,dark);fabric.addColorStop(.36,light);fabric.addColorStop(1,dark);return fabric;
+ }
+ function limb(a,b,c,r,shade){
+  g.lineCap='round';g.lineJoin='round';g.strokeStyle=shade;g.lineWidth=r;
+  g.beginPath();g.moveTo(...a);g.lineTo(...b);g.lineTo(...c);g.stroke();
+ }
+ g.save();g.translate(p.x,p.y);g.scale(p.dir,1);
+ const coat=cloth(-36,72,'#6c301e','#de7b43'),hair=cloth(-20,34,'#241b18','#624033');
+ const skin=cloth(-12,33,'#994e36','#efad7b'),bag=cloth(-23,46,'#1c2425','#414849');
+ g.save();g.scale(1,.28);const shadow=g.createRadialGradient(0,0,6,0,0,95);
+ shadow.addColorStop(0,'#100f0c9c');shadow.addColorStop(1,'#100f0c00');oval(0,0,95,95,shadow);g.restore();
+ if(bird){
+  for(const side of [-1,1]){
+   oval(33*step*side,side*14,19,9,'#251f1b');
+   const hand=side>0?36*protest:0;
+   limb([0,side*25],[-8,side*35],[-28*step*side+hand,side*(38+hand*.4)],16,coat);
+   oval(-28*step*side+hand,side*(38+hand*.4),7,6,skin);
+  }
+  oval(-4,0,27,36,coat);oval(-11,29,26,10,bag);oval(9,0,18,17,skin);
+  oval(1,0,20,19,hair);oval(-17,0,11,10,hair);g.restore();return;
+ }
+ const hip=-119+sway;
+ for(const side of [-1,1]){
+  const f=(phase+(side===1?.5:0))%1;
+  const ankleX=f<.5?52-210*f:-53*Math.cos((f-.5)*2*PI);
+  const ankleY=-10-(f>.5?17*Math.sin((f-.5)*2*PI):0);
+  const midX=ankleX*.5,midY=(hip+ankleY)*.5;
+  const length=Math.hypot(ankleX,ankleY-hip);
+  const bend=Math.sqrt(Math.max(0,62*62-length*length*.25));
+  const knee=[midX+bend*(ankleY-hip)/length,midY-bend*ankleX/length];
+  const shade=side<0?'#202426':cloth(Math.min(ankleX,0)-12,Math.abs(ankleX)+29,'#1d252b','#4a5255');
+  limb([0,hip],knee,[ankleX,ankleY-4],19,shade);
+  g.save();g.translate(ankleX,ankleY);
+  g.rotate(f>.5?.46*Math.sin((f-.5)*2*PI):0);
+  shape('M-10 -7L8 -8Q10 0 22 1Q29 3 26 9L-10 9Z','#261d19');
+  shape('M-10 6H27V10H-10Z','#100f0e');g.restore();
+ }
+ g.translate(-7*protest,hip);g.rotate(-.12*protest);
+ const swing=step*23;
+ limb([4,-70],[8-swing*.6,-31],[18-swing,4],17,'#73341d');
+ oval(18-swing,6,6,10,skin);
+ shape('M-13 -85L7 -86L10 -66L-8 -63Z',skin);
+ shape('M-17 -72Q-7 -83 8 -76L22 -57Q22 -49 14 -38L16 -17L34 32Q-3 41 -42 31L-21 -20L-23 -52Z',coat);
+ shape('M-20 -24L15 -24L16 -17L-22 -17Z','#804021');
+ shape('M-15 -78L6 -80L20 -52L-6 -63Z','#f0af78');
+ shape('M-15 -78Q-39 -34 -27 -9L-23 -10Q-34 -41 -10 -76Z','#27231e');
+ g.save();g.translate(-22-swing*.17,1);g.rotate(step*.08);
+ shape('M-23 -12L20 -14L23 16Q5 22 -23 18Z',bag);
+ shape('M-23 -12L20 -14L18 -1L-21 1Z','#505657');
+ shape('M-5 -5H3V2H-5Z','#c59e63');g.restore();
+ // Profile, tied hair and scarf.
+ g.save();g.translate(0,-99);g.rotate(-.13*protest);
+ shape('M-16 0Q-15 -20 4 -19Q15 -17 15 -3L20 5L16 6Q15 18 10 18L-1 15L-14 9Z',skin);
+ oval(-18,-6,10,10,hair);
+ shape('M-12 13Q-26 -4 -14 -17Q5 -31 18 -12Q9 -7 1 -10L-5 6Z',hair);
+ oval(-3,4,3.6,5,'#c58765');oval(-3,9,1.7,1.9,'#ffe0a1');
+ shape('M7 -4L15 -3L15 1Q9 4 7 -4Z','#38281f');
+ oval(14,10,3,protest>0?2:1,'#853832');g.restore();
+ shape('M-14 -83Q3 -76 11 -80L14 -69L-1 -67L-18 -74Z','#244542');
+ const elbow=[swing*.5+13*protest,-30-19*protest],hand=[12+swing+protest*(37-swing),2-protest*(85+7*Math.sin(12*p.upset))];
+ limb([-9,-63],elbow,hand,18,cloth(-18,42,'#74331a','#db7740'));
+ g.save();g.translate(...hand);g.rotate(protest*.55);
+ oval(0,protest?-7:7,6,10,skin);g.restore();
+ g.restore();
+}
 let careerName='',adSpend=0,leadsWon=[];
 const bestKey='pressure-washing-tycoon.highscores.v1';
 function career(){
- return {cash,completed:[...completed],...gear,name:careerName,adSpend,leadsWon};
+ return {cash,completed:[...completed],...gear,name:careerName,adSpend,leadsWon,prestige,complaints};
 }
 function applyCareer(data){
  adSpend=data.adSpend||0;leadsWon=data.leadsWon||[];
@@ -433,7 +568,7 @@ function applyCareer(data){
  for(const item in gear)gear[item]=Number.isInteger(data[item])?clamp(data[item],0,costs[item].length):0;
  completed.clear();
  for(const n of data.completed||[])if(Number.isInteger(n)&&jobs[n])completed.add(n);
- prestige=completed.size;
+ prestige=clamp(data.prestige??completed.size,0,completed.size);complaints=data.complaints||0;
 }
 try{
  const old=JSON.parse(localStorage.getItem(saveKey));
@@ -464,7 +599,7 @@ function eligible(i){return !jobs[i].elevated||gear.pack>0}
 // A campaign runs until the next new contract is completed.
 const ads=[{name:'Flyers',price:10,reach:4},{name:'Mailers',price:25,reach:8}];
 function pendingJobs(){
- return jobs.map((_,i)=>i).filter(i=>!completed.has(i)&&(i!==99||prestige===99));
+ return jobs.map((_,i)=>i).filter(i=>!completed.has(i)&&(i!==99||completed.size===99));
 }
 function leads(i){
  const choices=pendingJobs().slice(2).filter(eligible);
@@ -473,15 +608,15 @@ function leads(i){
  return choices.slice(end-1-i,end);
 }
 function available(){
- return [...pendingJobs().slice(0,prestige?2:1),...leadsWon];
+ return [...pendingJobs().slice(0,completed.size?2:1),...leadsWon];
 }
 function advertising(){
- $('advertising').hidden=!prestige||(!leadsWon.length&&!leads(0).length);
+ $('advertising').hidden=!completed.size||(!leadsWon.length&&!leads(0).length);
  $('adStatus').textContent=leadsWon.length?
   (leadsWon.length===1?'Flyers brought in one extra client.':'Mailers brought in two extra clients.')+' Offers last until you finish a new job.':
   'Get more offers until you finish a new job.';
  for(const [i,ad] of ads.entries()){
-  const button=$('ad'+i),reserve=!gear.pack&&prestige>=93?costs.pack[0]:0;
+  const button=$('ad'+i),reserve=!gear.pack&&completed.size>=93?costs.pack[0]:0;
   button.hidden=!!leadsWon.length||!leads(i).length;
   button.disabled=cash-ad.price<reserve;
  }
@@ -496,15 +631,16 @@ ads.forEach((ad,i)=>{
 });
 function upgradeCost(item){
  const price=costs[item][gear[item]];
- if(!price||cash<price||(item==='pack'&&prestige<70))return 0;
+ if(!price||cash<price||(item==='pack'&&completed.size<70))return 0;
  // Keep the first pack affordable when only high work remains.
- if(item!=='pack'&&!gear.pack&&prestige>=93&&cash-price<costs.pack[0])return 0;
+ if(item!=='pack'&&!gear.pack&&completed.size>=93&&cash-price<costs.pack[0])return 0;
  return price;
 }
 function updateShop(){
  advertising();
  $('balance').textContent=money(cash);$('rep').textContent=prestige;
- $('packCard').hidden=prestige<70;
+ $('complaints').textContent=complaints?'Splashes · '+complaints+'/3':'';
+ $('packCard').hidden=completed.size<70;
  for(const item in gear){
   const button=$(item),level=gear[item],price=costs[item][level];
   button.disabled=!upgradeCost(item);
@@ -530,9 +666,9 @@ for(const item in gear)$(item).onclick=()=>{
 function jobBoard(){
  clearInput();ready=false;paused=true;$('game').inert=true;
  const offers=$('offers');offers.replaceChildren();
- $('milestone').textContent=prestige===100?'All 100 contracts complete. Revisit any job below.':'Choose your next client';
- $('logTitle').textContent='Contracts  ·  '+prestige+' / 100 complete';
- $('log').open=prestige===100;
+ $('milestone').textContent=completed.size===100?'All 100 contracts complete. Revisit any job below.':'Choose your next client';
+ $('logTitle').textContent='Contracts  ·  '+completed.size+' / 100 complete';
+ $('log').open=completed.size===100;
  $('history').replaceChildren();
  jobs.forEach((job,id)=>{
   const b=document.createElement('button');
@@ -756,7 +892,7 @@ function begin(){
  dirt.set(tileArea);dirtyTiles=0;
  for(const area of tileArea)if(area)dirtyTiles++;
  pixels.set(grime.data);layer.fill(0);ground.putImageData(frame,0,0);
- player.x=W/2;player.y=H/2;setupGum();setupFlight();inspectDirt(false);
+ player.x=W/2;player.y=H/2;setupGum();setupFlight();traffic();inspectDirt(false);
  bird=false;$('lookText').textContent='Look down';$('look').setAttribute('aria-pressed','false');
  camera.goal=1;camera.overview=false;placeCamera(W/2,H/2,1);
  x=aimX=725;y=aimY=487;progress(0);run();
@@ -766,7 +902,7 @@ function finish(){
  inspectDirt(false);bird=false;camera.goal=1;
  camera.endView={x:camera.x,y:camera.y,z:camera.zoom};
  if(!paidBefore)leadsWon=[];
- cash+=jobs[site].pay;completed.add(site);prestige=completed.size;saveGear();meter();
+ cash+=jobs[site].pay;if(!paidBefore)prestige++;completed.add(site);saveGear();meter();
  progress(1);$('game').classList.add('finished');run();
 }
 function dialog(done){
@@ -776,8 +912,8 @@ function dialog(done){
  $('desc').textContent='Your cleaning progress on this job will be lost.';
  $('jobCash').hidden=!done;
  $('jobCash').textContent='+'+money(job.pay)+(paidBefore?'':'   ·   +1 prestige');
- if(done&&prestige===100)$('title').textContent='100 contracts complete';
- $('leave').hidden=done||!prestige;
+ if(done&&completed.size===100)$('title').textContent='100 contracts complete';
+ $('leave').hidden=done||!completed.size;
  $('cancel').hidden=done;$('action').textContent=done?'Next jobs →':'Restart';
  $('panel').hidden=false;
  if(!done)$('cancel').focus({preventScroll:true});
@@ -970,7 +1106,7 @@ function loop(ms){
  }
  const down=(pointer!==null||hold||locked)&&!paused&&!finished&&(scraping||waterPressure()>0);
  const u=bird?lastPX:camera.left+x/camera.zoom,v=bird?lastPY:camera.top+y/camera.zoom;
- if(!paused&&!finished)walk(dt);
+ if(!paused&&!finished){walk(dt);walkBy(dt,down&&!scraping)}
  if(keys.size&&!bird){
   const dx=keys.has('ArrowRight')-keys.has('ArrowLeft'),dy=keys.has('ArrowDown')-keys.has('ArrowUp');
   let step=dt*(down?495:790)/Math.max(1,Math.hypot(dx,dy));
@@ -1004,6 +1140,7 @@ function loop(ms){
  }else{pressure=0;if(contact)sound(false,0,0)}
  contact=down&&!finished&&(pointer!==null||hold||locked)&&(scraping||waterPressure()>0);
  g=marks;g.clearRect(0,0,W,H);
+ if(crossing&&!finished)drawWalker(crossing);
  splash(dt);
  if(inspect&&!finished)showDirt();
  if(!finished&&gum.length)drawGum();
@@ -1018,7 +1155,7 @@ function loop(ms){
   placeCamera(view.x+(W/2-view.x)*e,view.y+(H/2-view.y)*e,view.z+(1-view.z)*e);
   if(t>=1){ending=0;dialog(true)}
  }
- if((flight.mode!=='ground'&&!paused&&!finished)||(camera.zoom!==camera.goal&&!paused&&!finished)||(filling&&!paused)||contact||keys.size||aimX!==x||aimY!==y||waterTime||drops.length||clouds.length||ending)run();
+ if(((flight.mode!=='ground'||crossing||remarkTime>0)&&!paused&&!finished)||(camera.zoom!==camera.goal&&!paused&&!finished)||(filling&&!paused)||contact||keys.size||aimX!==x||aimY!==y||waterTime||drops.length||clouds.length||ending)run();
 }
 // Store the full washing layer separately so browsing saves only reads small summaries.
 let database;
@@ -1043,10 +1180,11 @@ function waitFor(request){
 }
 function snapshot(name){
  const job=ready&&!finished?{site,percent,connected,reserve,filling,mode,scraping,gum,
-   flight,player,bird,camera,lifted,dirtyTiles,dirt}:null;
+   flight,player,bird,camera,lifted,dirtyTiles,dirt,crossing,walkDelay}:null;
  return {...career(),name,job,when:Date.now()};
 }
 function restoreSurface(data,coat){
+ crossing=data.crossing||null;walkDelay=data.walkDelay||0;
  layer.set(coat);dirt.set(data.dirt);lifted=data.lifted;dirtyTiles=data.dirtyTiles;
  const c=clean.data,d=grime.data;
  for(let y=130;y<=971;y++)for(let x=x0[y];x<x1[y];x++){
@@ -1074,7 +1212,7 @@ function openRecords(scores){
   $('submitMessage').textContent='';
   $('currentScore').textContent=prestige+' prestige · '+money(earnings())+' earned';
   $('submitForm').hidden=$('shareNote').hidden=prestige===0;
-  if(!prestige)$('currentScore').textContent='Finish a job to submit a score.';
+  if(!prestige)$('currentScore').textContent='Earn at least one prestige point to submit a score.';
   showScores(true);
  }else{
   $('saveMessage').textContent='';$('saveName').value=careerName;
@@ -1106,7 +1244,7 @@ async function listSaves(){
    const row=part('div',''),info=part('div',''),load=part('button','Load');
    row.className='saveRow';
    const progress=save.job?jobs[save.job.site].street+' · '+save.job.percent+'%':'Job board';
-   info.append(part('b',save.name),part('span',progress+' · '+money(save.cash)+' · '+save.completed.length+' prestige'));
+   info.append(part('b',save.name),part('span',progress+' · '+money(save.cash)+' · '+(save.prestige??save.completed.length)+' prestige'));
    load.onclick=()=>loadGame(save.name);row.append(info,load);list.append(row);
   }
  }catch{$('saveMessage').textContent='Saved games are unavailable. Check browser storage permissions.'}
@@ -1202,5 +1340,5 @@ $('submitForm').onsubmit=async event=>{
 };
 addEventListener('hashchange',()=>{if(location.hash==='#scores')openRecords(true)});
 
-if(prestige>0){saveGear();jobBoard()}else startJob(0);
+if(completed.size){saveGear();jobBoard()}else startJob(0);
 if(location.hash==='#scores')openRecords(true);

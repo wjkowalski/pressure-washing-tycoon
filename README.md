@@ -19,7 +19,9 @@ Start outside Ortiz Bodega with a backpack of water, a round nozzle and a scrape
 | L | Toggle continuous spray after the second power sprayer purchase |
 | F | Take off or land with the jet pack. W and S control height. |
 
-Closer shots wash faster. The focused jet triples cleaning power in a small spot. Sweep the wide fan over light grime. Jet packs unlock at 70 prestige and glide down safely when empty.
+Closer shots wash faster. The focused jet triples cleaning power in a small spot. Sweep the wide fan over light grime. Jet packs unlock after 70 completed contracts and glide down safely when empty.
+
+On pedestrian routes, a passerby sometimes walks across the job. Pause the spray or aim clear while she passes. Three separate splashes cost one prestige point, down to a minimum of zero. Completed jobs and equipment stay unlocked.
 
 ## Saves and high scores
 

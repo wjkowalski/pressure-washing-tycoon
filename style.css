@@ -294,3 +294,5 @@ kbd{font-family:inherit;font-size:.87em;font-weight:600;padding:3px 6px;border:1
 #offers .offer:only-child{grid-column:1/-1}
 #offers .referral{position:absolute;top:10px;left:10px;padding:5px 9px;background:#14241dec;border:1px solid #ffffff3d;color:var(--sun);font-size:13px;border-radius:6px}
 @media(max-width:485px){#advertising button{min-width:0;flex:auto;padding:8px;font-size:14px}}
+#remark:not(:empty){position:absolute;top:19%;left:50%;transform:translateX(-50%);border-radius:10px;padding:10px 16px;background:#1f1914ed;color:#ffda98;box-shadow:0 2px 14px #0003;font-size:clamp(13px,1.15vw,18px);font-weight:600;text-align:center;width:max-content;max-width:95%;pointer-events:none}
+#totals #complaints{color:#ffda98;font-size:12px}#complaints:empty{display:none}
