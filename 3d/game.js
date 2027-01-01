@@ -1,7 +1,7 @@
-import {floorBand} from './campaign.js?v=32c24a3';
-import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=32c24a3';
-import {landmark} from './locations.js?v=32c24a3';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=32c24a3';
+import {floorBand} from './campaign.js?v=8b9416b';
+import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=8b9416b';
+import {landmark} from './locations.js?v=8b9416b';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=8b9416b';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -606,7 +606,7 @@ let area=0;
 const pavement=large?null:canvas(width,height),paint=pavement?.createImageData(width,height);
 const amount=new Float32Array(count),hardness=new Float32Array(count),damp=new Float32Array(count);
 const stubborn=hasOilOrRubber(site);
-const foam=stubborn&&!large?new Uint8Array(count):null;
+const foam=large?null:new Uint8Array(count);
 let deposits=null;
 const dirty=new Uint8ClampedArray(count*3),bare=new Uint8ClampedArray(count*3);
 const gumSpots=site.gum,gums=[],specks=[];
@@ -826,7 +826,7 @@ function wash(hit,dt,now,brush=0){
   if(foamPass)continue;
   damp[i]=now+1.8;
   if(before>=max)continue;
-  const rate=deposits?rinseRate(deposits[i],foam[i]):1;
+  const rate=rinseRate(deposits?.[i]||0,foam[i]);
   const val=Math.min(max,before+energy*hardness[i]*rate);
   amount[i]=val>.95&&max===1?1:val;
   const delta=amount[i]-before;lifted+=delta;done+=delta;
@@ -1314,7 +1314,7 @@ function restoreGame(game){
  Object.assign(player,game.player);Object.assign(flight,game.flight);
  ({mode,connected,tank,filling,soaping,previousLook,receipt,done}=game);
  cam.zoom=game.zoom;cam.updateProjectionMatrix();
- amount.set(game.amount);if(foam)foam.set(game.foam);
+ amount.set(game.amount);if(foam&&game.foam)foam.set(game.foam);
  sections?.restore(game.tiles);
  gums.forEach((g,i)=>g.visible=game.gum[i]);
  if(game.down){player.pitch=previousLook;view()}
@@ -1432,7 +1432,7 @@ function buy(item){
  if(item==='robot'&&stored)setupRobot();
  flight.fuel+=capacity()-oldCapacity;fuelUI();equipmentUI();updateAvailability();
  displayShop(item==='robot'?(high?'Robot ready for your next ground job.':'Robot ready · P to pause or resume. You handle gum and detergent.'):item==='pack'?'Jet pack fitted. Press F to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
-  item==='detergent'?'Full bottle · T for foam on oil or rubber stains.':
+  item==='detergent'?'Full bottle · T for foam on any job. T again to rinse.':
   item==='nozzle'?'Nozzle fitted. Press N to change the spray.':
   gear.sprayer===2?'Sprayer upgraded. Press L to lock the spray.':'Power sprayer fitted.');
 }
@@ -1466,19 +1466,19 @@ function setLock(value){
 }
 function toolLabel(){
  const name=patterns[mode].name;
- const fluid=gear.detergent&&stubborn&&!scraping?(soaping?'FOAM':'WATER'):'';
+ const fluid=gear.detergent&&!scraping?(soaping?'FOAM':'WATER'):'';
  $('tool').dataset.fluid=fluid;
  $('tool').textContent=scraping?'Hand scraper':(fluid?fluid+'  ·  ':'')+(mode?name:'Round nozzle')+(locked?' · Locked':'');
 }
 function equipmentUI(){
  robotUI();
  const toggle=$('soap');
- toggle.hidden=!gear.detergent||!stubborn;
+ toggle.hidden=!gear.detergent;
  toggle.disabled=scraping;
  toggle.classList.toggle('on',soaping);
  toggle.setAttribute('aria-pressed',String(soaping));
  toggle.firstElementChild.textContent=soaping?'Use water':'Use foam';
- $('action').textContent=scraping?'Scrape':soaping?'Apply foam':stubborn&&gear.detergent?'Rinse':'Spray';
+ $('action').textContent=scraping?'Scrape':soaping?'Apply foam':gear.detergent?'Rinse':'Spray';
  foamCannon.visible=soaping;
  $('gum').textContent=site.dirt+(stubborn&&!gear.detergent?' · Detergent in Store':'');
  $('nozzleMode').hidden=!gear.nozzle;
@@ -1494,10 +1494,10 @@ function equipmentUI(){
  toolLabel();waterUI();lastView='';
 }
 function toggleDetergent(){
- if(!gear.detergent||!stubborn||scraping||finished||filling)return;
+ if(!gear.detergent||scraping||finished||filling)return;
  setLock(false);lastHit=null;focus=true;soaping=!soaping;
  equipmentUI();
- say(soaping?'Spray the stains, then press T to rinse':'Water · Rinse the foam away',1.6);
+ say(soaping?'Spray foam, then press T and rinse with water':'Water · Rinse the foam away',1.6);
 }
 $('soap').onclick=toggleDetergent;
 function cycleNozzle(){

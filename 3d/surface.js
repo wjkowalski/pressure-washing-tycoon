@@ -1,16 +1,16 @@
 import * as T from './three.module.min.js';
 
-// The early driveway and alley draw tyre tracks and oil directly. Station 42
-// uses the ash texture for its rubber marks. Other jobs have a stain type.
+// The stain type describes the dominant dirt. Mixed jobs like clay and oil
+// also name a second substance. Only the visible marks resist plain water.
 export function hasOilOrRubber(job){
- return job.material==='concrete'&&([3,4,22].includes(job.id)||['oil','rubber'].includes(job.stain));
+ return ['oil','rubber'].includes(job.stain)||/\b(oil|rubber|tyre|grease)\b/i.test(job.dirt);
 }
 export function rinseRate(alpha,treated){
  const strength=Math.min(1,alpha/128);
- return treated?1+.25*strength:1/(1+11*strength);
+ return treated?1.5+.5*strength:1/(1+11*strength);
 }
 
-// A light pass wets the concrete. More foam builds a dense coat. Water
+// A light pass wets the surface. More foam builds a dense coat. Water
 // strips it back to 1, the invisible trace that keeps the stain softened.
 export function foamAt(x,y,falloff,old,energy){
  if(!energy)return old;
@@ -225,7 +225,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   const m=new T.MeshStandardMaterial({map:clean,roughness:.83});
   m.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,{
-    stains:{value:stains},coat:{value:tex},foamMask:{value:section?.foam||untouched},grit:{value:grit},ink:{value:ink},markings:{value:marks},inspect,clock,
+    stains:{value:stains},coat:{value:tex},foamMask:section?.foamMask||{value:untouched},grit:{value:grit},ink:{value:ink},markings:{value:marks},inspect,clock,
     wetTime:section?.wet||{value:-9},corner:{value:new T.Vector2(section?.left||0,section?.top||0)},
     extent:{value:new T.Vector2(x1-x0,z1-z0)}
    });
@@ -288,8 +288,12 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    else pixels++;
   }
   s.weight=s.measure*ppm*ppm/Math.max(1,pixels);
-  if(imprint)s.foam=mask(new Uint8Array(res*res),res);
+  s.foamMask={value:untouched};
   s.tex=mask(s.values,res);s.wet={value:-9};parts[s.index]=material(s.tex,s);
+ }
+ // Only allocate a foam texture for tiles that actually receive detergent.
+ function addFoam(s){
+  s.foam=s.foamMask.value=mask(new Uint8Array(res*res),res);
  }
  function cleanAt(x,z,energy,limit,now,foamFalloff){
   const s=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
@@ -297,14 +301,15 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   if(!s.values)prepare(s);
   const k=x%res+(z%res)*res,old=s.values[k];
   if(old===outside)return 0;
+  if(foamFalloff&&!s.foam)addFoam(s);
   if(s.foam){
    const applied=s.foam.image.data;
    const cover=foamAt(x,z,foamFalloff,applied[k],energy);
    if(cover!==applied[k]){applied[k]=cover;s.foamy=true;changed.add(s)}
    if(foamFalloff)return 0;
-   energy*=rinseRate(depositAt(x,z),applied[k]);
   }
   if(old===255)return 0;
+  if(imprint||s.foam)energy*=rinseRate(imprint?depositAt(x,z):0,s.foam?.image.data[k]);
   s.wet.value=now;
   const next=Math.min(limit*255,old+energy*(.55+((x*293^z*317)&255)*.0027)*255);
   if(next<=old)return 0;
@@ -340,7 +345,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   for(const s of sections.values())if(s.values){
    parts[s.index].dispose();s.tex.dispose();parts[s.index]=fresh;
    s.foam?.dispose();s.foamy=false;
-   s.values=s.tex=s.preview=s.foam=null;
+   s.values=s.tex=s.preview=s.foam=s.foamMask=null;
   }
   changed.clear();
  }
@@ -353,7 +358,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
  function restore(tiles){
   for(const [key,values,suds] of tiles){
    const s=sections.get(key);prepare(s);s.values.set(values);
-   if(suds){s.foam.image.data.set(suds);s.foamy=true}
+   if(suds){addFoam(s);s.foam.image.data.set(suds);s.foamy=true}
    changed.add(s);
   }
  }
