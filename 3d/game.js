@@ -726,24 +726,30 @@ let lastHit=null;
 function wash(hit,dt,now){
  const a=lastHit&&lastHit.distanceTo(hit)<.52?lastHit:hit,b=hit;
  const u=(a.x-xmin)*ppm,o=(a.z-zmin)*ppm,end=(b.x-xmin)*ppm,bot=(b.z-zmin)*ppm;
- const dx=end-u,dz=bot-o,len2=dx*dx+dz*dz;
- const radius=.15*ppm,frames=Math.max(1,Math.sqrt(len2)/radius);
+ // Transform the sweep into nozzle space so a fan rotates with the player.
+ const rx=nozzleWidth()*ppm,rz=nozzleDepth()*ppm,radius=Math.max(rx,rz);
+ const c=Math.cos(player.yaw),s=Math.sin(player.yaw);
+ const dx=((end-u)*c-(bot-o)*s)/rx,dz=((end-u)*s+(bot-o)*c)/rz;
+ const len2=dx*dx+dz*dz,frames=Math.max(1,Math.sqrt(len2));
+ const reach=fullReach(),force=streamPower()*20.7;
  const left=Math.max(0,Math.floor(Math.min(u,end)-radius)),top=Math.max(0,Math.floor(Math.min(o,bot)-radius));
  const right=Math.min(width,Math.ceil(Math.max(u,end)+radius)),bottom=Math.min(height,Math.ceil(Math.max(o,bot)+radius));
  const bx=(player.x-xmin)*ppm,bz=(player.z-zmin)*ppm;
  let lifted=0;
  for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
-  const i=y*width+x,t=len2>0?clamp(((x-u)*dx+(y-o)*dz)/len2):0;
-  const f=1-((x-u-dx*t)**2+(y-o-dz*t)**2)/(radius*radius);
-  if(f<=0||!hardness[i])continue;
+  const i=y*width+x;if(!hardness[i])continue;
+  const across=((x-u)*c-(y-o)*s)/rx,along=((x-u)*s+(y-o)*c)/rz;
+  const t=len2>0?clamp((across*dx+along*dz)/len2):0;
+  const f=1-(across-dx*t)**2-(along-dz*t)**2;
+  if(f<=0)continue;
   if(id===10&&Math.abs(floorAt(xmin+(x+.5)/ppm,zmin+(y+.5)/ppm)-hit.y)>.06)continue;
   const range=Math.hypot(x-bx,y-bz)/ppm;
   if(range>=1.5)continue;
   damp[i]=now+1.8;
-  const pressure=clamp(1.5-range),max=pressure===1?1:.78*pressure;
+  const pressure=clamp((1.5-range)/(1.5-reach)),max=range<=reach?1:.78*pressure;
   const before=amount[i];
   if(before>=max)continue;
-  const val=Math.min(max,before+dt*17*hardness[i]*clamp(f*2)*pressure/frames);
+  const val=Math.min(max,before+dt*force*hardness[i]*clamp(f*2)*pressure/frames);
   amount[i]=val>.95&&max===1?1:val;
   const delta=amount[i]-before;lifted+=delta;done+=delta;
  }
@@ -775,11 +781,12 @@ function fitted(parent,geometry,c,x,y,z){
 }
 const brass=new T.MeshStandardMaterial({color:0xc79039,metalness:.5,roughness:.32});
 const iron=new T.MeshStandardMaterial({color:0x93a7a9,metalness:.45,roughness:.25});
+let pressureSleeve,selector;
 function buildTools(){
  const rubber=0x222a2c,amber=0xf7b638;
  function tube(at,end,r,color,r2=r,n=28){
   const part=fitted(gun,new T.CylinderGeometry(r2,r,end-at,n),color,0,0,-(at+end)/2);
-  part.rotation.x=-PI/2;
+  part.rotation.x=-PI/2;return part;
  }
  tube(-.08,.066,.059,rubber,.046);
  tube(.058,.19,.043,amber,.033,12);
@@ -792,6 +799,8 @@ function buildTools(){
  tube(.45,.47,.017,brass,.012);
  tube(.468,.481,.012,amber,.014);
  tube(.48,.484,.010,black);
+ pressureSleeve=tube(.212,.336,.033,iron,.023,12);
+ selector=tube(.416,.452,.025,new T.MeshStandardMaterial({color:amber,roughness:.47}),.023,12);
  fitted(scraper,new T.BoxGeometry(.068,.034,.235),0x282a28,0,0,-.07);
  fitted(scraper,new T.BoxGeometry(.075,.036,.035),amber,0,0,-.173);
  fitted(scraper,new T.BoxGeometry(.172,.012,.126),iron,0,0,-.243);
@@ -824,17 +833,20 @@ function toolPose(distance,spray,time){
 function sprayFX(hit,dt){
  const origin=gun.localToWorld(v(0,0,-.484));
  const axis=hit.point.clone().sub(origin),side=v(1,0,0).applyQuaternion(cam.quaternion);
- const up=axis.clone().cross(side).normalize();
+ const up=hit.target?v(Math.sin(player.yaw),0,Math.cos(player.yaw)):axis.clone().cross(side).normalize();
+ const width=nozzleWidth(),depth=nozzleDepth();
  for(let i=0;i<84;i++){
-  const t=rand()**1.8,e=Math.min(1,t+.09+rand()*.45),a=rand()*PI*2,r=rand()**1.5*.135;
-  const flow=axis.clone().addScaledVector(side,Math.cos(a)*r).addScaledVector(up,Math.sin(a)*r);
+  const t=rand()**1.8,e=Math.min(1,t+.09+rand()*.45),a=rand()*PI*2,r=rand()**1.15;
+  const flow=axis.clone().addScaledVector(side,Math.cos(a)*r*width).addScaledVector(up,Math.sin(a)*r*depth);
   origin.clone().addScaledVector(flow,t).toArray(lines,i*6);
   origin.clone().addScaledVector(flow,e).toArray(lines,i*6+3);
  }
  for(let i=0;i<14;i++){
   const vel=v(rand()-.5,rand()-.5,rand()-.5).multiplyScalar(2.8);
   vel.addScaledVector(hit.normal,1.7+rand()*1.4);
-  specks.push({pos:hit.point.clone(),vel,life:.12+rand()*.25,puff:i<3});
+  const a=rand()*PI*2,r=rand()*.85;
+  const pos=hit.point.clone().addScaledVector(side,width*r*Math.cos(a)).addScaledVector(up,depth*r*Math.sin(a));
+  specks.push({pos,vel,life:.12+rand()*.25,puff:i<3});
  }
  if(specks.length>particleCount)specks.splice(0,specks.length-particleCount);
  jets.attributes.position.needsUpdate=true;
@@ -982,7 +994,7 @@ function readLedger(){
   const record=JSON.parse(localStorage.getItem(bookKey));
   if(Number.isSafeInteger(record?.cash)&&Number.isSafeInteger(record?.prestige))ledger=record;
  }catch{stored=false}
- balances();
+ loadGear();balances();
 }
 function assess(remaining){
  const charge=site.area*2500;
@@ -991,7 +1003,7 @@ function assess(remaining){
  return {charge,paid,change};
 }
 function invoice(){
- if(!started||finished||modal.open||board.open)return;
+ if(!started||finished||modal.open||board.open||shop.open)return;
  // Keep the original weighting for sites that require the scraper.
  const soil=clamp(1-done/area);
  const left=gums.length?.92*soil+.08*remainingGum()/gums.length:soil;
@@ -999,8 +1011,7 @@ function invoice(){
  receipt=assess(left);
  readLedger();
  ledger.cash+=receipt.paid;ledger.prestige+=receipt.change;
- try{localStorage.setItem(bookKey,JSON.stringify(ledger));stored=true}catch{stored=false}
- balances();showDialog(true);
+ saveLedger();showDialog(true);
 }
 function showReceipt(){
  const {charge,paid,change}=receipt;
@@ -1012,6 +1023,135 @@ function showReceipt(){
  $('summary').textContent='Balance '+money(ledger.cash)+'  ·  Prestige '+points(ledger.prestige)+(stored?'':' · Could not save in this browser.');
 }
 $('invoice').onclick=invoice;
+
+
+// Same prices and nozzle profiles as the campaign. Purchases are part of the
+// current 3D account, while the hose connection and trigger are per visit.
+const shop=$('shop');
+const costs={
+ sprayer:[75,175,650,1800,5400,15700,43000,112000,280000],
+ nozzle:[75,210,710,2000,6100,16200,46000,116000,289000],
+ hose:[75]
+};
+const patterns=[
+ {name:'Round',width:1,depth:1,force:1,color:0xffb837},
+ {name:'Focused jet',width:.47,depth:.47,force:3,color:0xff5932},
+ {name:'Wide fan',width:1.85,depth:.51,force:.68,color:0x56c9ef}
+];
+const gear={sprayer:0,nozzle:0,hose:0};
+let mode=0,locked=false,connected=false;
+const power=()=>1+.5*gear.sprayer;
+const widthScale=()=>1+.4*Math.max(0,gear.nozzle-1);
+const nozzleWidth=()=>Math.min(.85,.15*widthScale()*patterns[mode].width);
+const nozzleDepth=()=>.15*widthScale()*patterns[mode].depth;
+const streamPower=()=>patterns[mode].force*power()*(connected?1:.8);
+const fullReach=()=>.5*Math.min(1,streamPower());
+function loadGear(){
+ for(const item in costs){
+  const level=ledger.gear?.[item];
+  gear[item]=Number.isInteger(level)?clamp(level,0,costs[item].length):0;
+ }
+ if(!gear.nozzle)mode=0;
+ if(!gear.hose)connected=false;
+}
+function saveLedger(){
+ ledger.gear={...gear};
+ try{localStorage.setItem(bookKey,JSON.stringify(ledger));stored=true}catch{stored=false}
+ balances();
+}
+function offer(item){return (costs[item][gear[item]]||0)*100}
+function displayShop(message=''){
+ $('storeCash').textContent=money(ledger.cash);
+ for(const item in costs){
+  const level=gear[item],price=offer(item),button=$(item);
+  $(item+'Level').textContent=level&&item!=='hose'?'Lv. '+level:'';
+  button.disabled=!price||price>ledger.cash;
+  button.classList.toggle('owned',!price);
+  button.textContent=price?(level?'Upgrade · ':'Buy · ')+money(price):item==='hose'?'Owned':'Max level';
+  button.setAttribute('aria-label',button.closest('article').querySelector('h3').textContent+' · '+button.textContent);
+ }
+ const boost=(value,step)=>'×'+value.toFixed(1)+' → ×'+(value+step).toFixed(1);
+ $('sprayerInfo').textContent=!gear.sprayer?'50% more cleaning power. Level 2 adds spray lock.':
+  offer('sprayer')?'Power '+boost(power(),.5)+(gear.sprayer===1?'. Unlock spray lock with L.':'. Spray lock available.'):'Power ×'+power()+' with spray lock.';
+ $('nozzleInfo').textContent=!gear.nozzle?'Press N to switch between round, focused jet and wide fan.':
+  offer('nozzle')?'Spray width '+boost(widthScale(),.4)+'. N changes the shape.':'Maximum spray width. N changes the shape.';
+ $('hoseInfo').textContent=connected?'Connected at full pressure for this job.':'Unlimited water at full pressure. Press R to connect at each job.';
+ $('shopMessage').textContent=!stored?'Browser storage unavailable. Purchases are disabled.':message||'Equipment stays with you between jobs.';
+ if(!stored)for(const item in costs)$(item).disabled=true;
+}
+function openShop(){
+ if(!started||shop.open)return;
+ clearInput();
+ if(document.pointerLockElement===play)document.exitPointerLock();
+ readLedger();equipmentUI();displayShop();
+ $('resume').textContent=board.open?'Back to job board':finished?'Back to invoice':'Back to job';
+ shop.showModal();
+}
+function buy(item){
+ if(!shop.open||!stored)return;
+ const before=gear[item];
+ readLedger();
+ const price=offer(item);
+ if(before!==gear[item]||!price||price>ledger.cash||!stored){
+  equipmentUI();displayShop('Balance and equipment refreshed.');return;
+ }
+ ledger.cash-=price;gear[item]++;
+ saveLedger();
+ if(!stored){
+  ledger.cash+=price;gear[item]--;ledger.gear={...gear};balances();
+ }
+ equipmentUI();
+ displayShop(item==='hose'?'Hose purchased. Press R at the job to connect.':
+  item==='nozzle'?'Nozzle fitted. Press N to change the spray.':
+  gear.sprayer===2?'Sprayer upgraded. Press L to lock the spray.':'Power sprayer fitted.');
+}
+for(const button of document.querySelectorAll('[data-store]'))button.onclick=openShop;
+for(const item in costs)$(item).onclick=e=>{if(e.detail<=1)buy(item)};
+$('resume').onclick=()=>shop.close();
+shop.onclose=()=>{
+ if(finished)showReceipt();
+ if(!board.open&&!modal.open)play.focus({preventScroll:true});
+};
+function waterUI(){
+ $('water').style.transform='scaleX('+(connected?1:tank/12)+')';
+ $('remaining').textContent=connected?'∞':Math.ceil(tank/12*100)+'%';
+ $('refill').disabled=connected||filling||(!gear.hose&&tank>=12);
+ $('refill').firstElementChild.textContent=connected?'Connected':gear.hose?'Connect hose':'Refill tank';
+ $('kind').textContent=connected?'Hose':filling?'Refilling':'Backpack';
+ $('lock').disabled=filling||scraping||(!connected&&!tank);
+}
+function setLock(value){
+ locked=value;
+ $('lock').classList.toggle('on',locked);
+ $('lock').setAttribute('aria-pressed',String(locked));
+ $('lock').firstElementChild.textContent=locked?'Stop spray':'Lock spray';
+ toolLabel();
+}
+function toolLabel(){
+ const name=patterns[mode].name;
+ $('tool').textContent=scraping?'Hand scraper':(mode?name:'Round nozzle')+(locked?' · Locked':'');
+}
+function equipmentUI(){
+ $('nozzleMode').hidden=!gear.nozzle;
+ $('nozzleMode').firstElementChild.textContent=patterns[mode].name;
+ $('nozzleMode').disabled=scraping;
+ $('lock').hidden=gear.sprayer<2;
+ pressureSleeve.visible=!!gear.sprayer;
+ selector.visible=!!gear.nozzle;
+ selector.material.color.setHex(patterns[mode].color);
+ toolLabel();waterUI();lastView='';
+}
+function cycleNozzle(){
+ if(!gear.nozzle||scraping||finished)return;
+ mode=(mode+1)%patterns.length;lastHit=null;focus=true;equipmentUI();
+}
+function toggleLock(){
+ if(gear.sprayer<2||finished||scraping||filling||(!connected&&!tank))return;
+ setLock(!locked);focus=true;
+ if(locked)soundInit();
+}
+$('nozzleMode').onclick=cycleNozzle;
+$('lock').onclick=toggleLock;
 
 
 const player={x:0,z:2.7,yaw:0,pitch:-.5};
@@ -1036,15 +1176,18 @@ function aim(dx,dy){
 }
 function swapTool(){
  if(finished||filling||!gums.length)return;
- scraping=!scraping;lastHit=null;
+ setLock(false);scraping=!scraping;lastHit=null;
  $('swap').classList.toggle('on',scraping);
  $('swap').firstElementChild.textContent=scraping?'Washer':'Scraper';
  $('action').textContent=scraping?'Scrape':'Spray';
- $('tool').textContent=scraping?'Hand scraper':'Round nozzle';
+ equipmentUI();
 }
 function refill(){
- if(finished||filling||tank>=12)return;
- filling=true;lastHit=null;mp=false;keys.delete('Space');
+ if(finished||filling||connected||(!gear.hose&&tank>=12))return;
+ clearInput();focus=true;
+ if(gear.hose){connected=true;say('Hose connected')}
+ else filling=true;
+ waterUI();lastView='';
 }
 function clear(x,z){
  return !blocks.some(([a,b,c,d])=>x>a-.07&&x<b+.07&&z>c-.07&&z<d+.07);
@@ -1072,18 +1215,19 @@ function reset(){
  for(let p of gums)p.visible=true;
  $('view').classList.remove('on');$('swap').classList.remove('on');
  $('view').firstElementChild.textContent='Look down';$('swap').firstElementChild.textContent='Scraper';
- $('tool').textContent='Round nozzle';
+ connected=false;setLock(false);equipmentUI();
  gpu.shadowMap.needsUpdate=true;
  updateJob();
 }
 function clearInput(){
+ if(locked)setLock(false);
  keys.clear();mp=highlight=turning=false;drag=null;lastHit=null;usingWater=false;stream.visible=false;sound(false,0,0);
 }
 function showDialog(complete){
  clearInput();
  if(document.pointerLockElement===play)document.exitPointerLock();
  const modal=$('modal');
- $('receipt').hidden=!complete;
+ $('receipt').hidden=$('receiptStore').hidden=!complete;
  if(complete)showReceipt();
  else{
   modal.querySelector('h2').textContent='Restart this job?';
@@ -1111,7 +1255,7 @@ function fallback(){say('Drag with the right mouse button to look around.',3)}
 document.addEventListener('pointerlockerror',fallback);
 play.oncontextmenu=e=>e.preventDefault();
 play.onpointerdown=e=>{
- if(!started||finished||board.open||modal.open)return;
+ if(!started||finished||board.open||modal.open||shop.open)return;
  play.focus({preventScroll:true});soundInit();focus=true;
  if(e.button===2||e.pointerType==='touch'){
   turning=true;drag=[e.clientX,e.clientY];play.setPointerCapture(e.pointerId);
@@ -1128,7 +1272,14 @@ document.addEventListener('pointermove',e=>{
 function release(e){if(e.button===0||e.type==='pointercancel')mp=false;turning=false;drag=null}
 document.addEventListener('pointerup',release);document.addEventListener('mouseup',release);document.addEventListener('pointercancel',release);
 document.addEventListener('keydown',e=>{
- if(!started||e.ctrlKey||e.metaKey||e.altKey||finished||modal.open||board.open)return;
+ if(!started||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.code==='KeyB'&&(!modal.open||finished)){
+  e.preventDefault();if(!e.repeat){if(shop.open)shop.close();else openShop()}return;
+ }
+ if(finished||modal.open||board.open||shop.open)return;
+ if(e.code==='KeyN'||e.code==='KeyL'){
+  e.preventDefault();if(!e.repeat){if(e.code==='KeyN')cycleNozzle();else toggleLock()}return;
+ }
  if(e.code==='KeyI'&&!e.repeat){e.preventDefault();invoice();return}
  if(e.code==='KeyJ'&&!e.repeat){e.preventDefault();openBoard();return}
  if(!['KeyW','KeyA','KeyS','KeyD','Space','KeyV','KeyH','KeyR','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))return;
@@ -1161,19 +1312,18 @@ function contact(){
 }
 function update(dt,time){
  move(dt);
- const input=mp||keys.has('Space');
+ const input=mp||locked||keys.has('Space');
  const hit=contact(),onWalk=hit?.target,dist=hit?.range??Infinity;
- const close=dist<=.5,inRange=dist<1.5;
- const spray=input&&!filling&&!scraping&&tank>0&&!!hit;
+ const close=dist<=(scraping?.5:fullReach()),inRange=dist<1.5;
+ const spray=input&&!filling&&!scraping&&(connected||tank>0)&&!!hit;
  let lifted=0,notice='';
  if(input&&!filling){
   if(!onWalk)notice='Aim at the '+site.surface.toLowerCase()+' · Hold H to find dirt';
-  else if(!inRange||scraping&&!close)notice='Walk closer · V to look down';
-  else if(!close)notice='Partial wash · Move closer for a full clean';
+  else if(!close)notice='MOVE CLOSER';
  }
  if(spray){
-  const t=Math.min(tank,dt);
-  tank=Math.max(0,tank-t);
+  const t=connected?dt:Math.min(tank,dt);
+  if(!connected){tank=Math.max(0,tank-t);if(!tank&&locked)setLock(false)}
   if(onWalk&&inRange)lifted=wash(hit.point,t,time);
  }
  if(!spray||!onWalk||!inRange)lastHit=null;
@@ -1190,13 +1340,10 @@ function update(dt,time){
  particles(dt);
  if(input)updateJob();
  repaint(time);overview();
- $('water').style.transform='scaleX('+tank/12+')';
- $('remaining').textContent=Math.ceil(tank/12*100)+'%';
- $('refill').disabled=filling||tank>=12;
- $('kind').textContent=filling?'Refilling':'Backpack';
+ waterUI();
  $('center').hidden=!focus||highlight;
  if(filling)notice='Refilling backpack…';
- else if(!tank&&!scraping)notice='Backpack empty · R to refill';
+ else if(!connected&&!tank&&!scraping)notice=gear.hose?'Backpack empty · R to connect hose':'Backpack empty · R to refill';
  else if(!focus)notice='Walk with W A S D  ·  V to look down';
  else if(!notice&&time<noteUntil)notice=savedNote;
 
@@ -1206,8 +1353,8 @@ function update(dt,time){
 let lastView='';
 function frame(ms){
  const dt=clamp((ms-previous)/1000,0,.06);previous=ms;
- if(!modal.open&&!board.open&&!finished){
-  const active=mp||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||highlight!==oldHighlight;
+ if(!modal.open&&!board.open&&!shop.open&&!finished){
+  const active=mp||locked||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||highlight!==oldHighlight;
   const viewKey=[player.yaw,player.pitch,play.width,play.height,scraping,focus].join(',');
   if(active||viewKey!==lastView){
    update(dt,ms/1000);gpu.render(scene,cam);lastView=active?'':viewKey;
