@@ -1,6 +1,10 @@
+[![Pressure Washing Tycoon — a grinning washer blasts chewing gum off a sidewalk beneath the Great Pyramid](assets/pressure-washing-tycoon-cover.png)](https://wjkowalski.github.io/pressure-washing-tycoon/3d/)
+
 # Pressure Washing Tycoon
 
-[Play the game](https://wjkowalski.github.io/pressure-washing-tycoon/)
+**[Play in 3D](https://wjkowalski.github.io/pressure-washing-tycoon/3d/)** · [Play the original 2D game](https://wjkowalski.github.io/pressure-washing-tycoon/)
+
+## Original 2D game
 
 Start outside Ortiz Bodega with a backpack of water, a round nozzle and a scraper. Wash the sidewalk and scrape off all five pieces of gum to earn $100 for four square metres. An adjustable nozzle, stronger sprayer or hose costs $75 each. Work your way through 100 contracts to the Great Pyramid of Giza.
 
@@ -54,3 +58,11 @@ Higher prestige opens up new clients. Between jobs, spend $10 on flyers for one 
 Serve this directory with a static web server such as `python3 -m http.server 8000 --bind 127.0.0.1` and open [the local game](http://127.0.0.1:8000/). The game uses Canvas, Web Audio and JavaScript with no build step.
 
 The contracts, clients, measurements and equipment are fictionalized for play. Real-world landmarks and organizations are included without affiliation or endorsement.
+
+## Licensing
+
+**Game code** — Copyright © 2027 William Kowalski. The original code for both the 2D and 3D games is available under the [MIT License](LICENSE). You may use, modify and sell the code. Include the copyright and license notices when distributing copies or substantial portions.
+
+**Artwork and branding** — All rights reserved. The MIT License excludes the cover illustration, images, textures, embedded artwork, logos and *Pressure Washing Tycoon* branding. Please obtain permission before reusing them.
+
+**Three.js** — The 3D game includes Three.js under [its own MIT License](3d/THREE-LICENSE.txt).
