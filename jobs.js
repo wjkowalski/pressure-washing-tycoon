@@ -1,5 +1,21 @@
 "use strict";
 // One row per contract. The area is a game scale, not a surveyed measurement.
+// Location reputation is a property of the client site, independent of job order.
+// Local, established business, premium property, destination, world landmark.
+const locationsByTier=[
+ [1,1,1,1,2,1,2,1,1,1],
+ [1,2,2,2,3,2,2,1,2,2],
+ [1,2,2,1,2,2,2,2,2,2],
+ [3,2,3,3,3,3,3,3,3,3],
+ [3,3,3,3,2,4,2,3,4,2],
+ [2,2,2,3,2,2,3,2,3,3],
+ [2,2,3,4,4,4,4,4,3,4],
+ [3,3,3,4,4,4,5,5,5,3],
+ [5,5,5,4,5,5,5,4,3,5],
+ [5,5,4,5,4,4,4,5,5,5]
+].flat();
+const locationNames=['Local','Established','Premium','Destination','World landmark'];
+const locationWeight=[1,1.35,2,3,4];
 const locations=`Ortiz Bodega|Rosa Ortiz|Sidewalk|Gum and street grime|concrete|gum|5
 Cedar Lane|Nora Bell|Garden path|Moss between stones|stone|moss
 Alder Street|June Ellis|Driveway|Tyre marks and grit|concrete|rubber
@@ -105,15 +121,27 @@ const panorama=['local','county','regional','industrial','world','icons'];
 const jobs=locations.map((line,i)=>{
  const [street,client,surface,soil,material,stain,gum]=line.split('|');
  const area=[4,8,13,18][i]||Math.round(18*1.095**(i-3));
- const pay=[25,25,28,32][i]||Math.round(34*1.092**(i-4)/5)*5;
+ const tier=locationsByTier[i]-1;
  const elevated=[95,96,97,99].includes(i);
+ const difficulty=1+(elevated?.5:0)+(material==='steps'?.1:0)+(gum?.1:0)+
+   (stain==='oil'?.25:['moss','algae','soot','rubber','salt'].includes(stain)?.1:0);
+ const points=Math.max(1,Math.round(Math.sqrt(area/4)*locationWeight[tier]*difficulty));
  const art=assetPath(i<4?['bodega','cedar','alder','mill'][i]:i<94?panorama[Math.floor((i-4)/15)]:i<98?'giants':i===98?'rome':'giza');
  const slot=i<4||i>=98?-1:i<94?(i-4)%15:i-94;
  const rect=i<4?[[-100,-120,1812,1280],[-492,-403,2520,1795],[-483,-365,2520,1714],[-269,-389,2050,1723]][i]:
   i<94?[-490,-380,2516,1784]:[0,0,1536,1024];
  const tap=[[1338,107],[1326,-119],[1317,116],[1579,-100]][i];
  const crop=slot<0?[0,0,1536,1024]:i<94?[slot%3*512+4,Math.floor(slot/3)*204.8+4,504,197]:[slot%2*768+3,Math.floor(slot/2)*512+3,762,506];
- return {street,client,surface,soil,material,stain,gum:Number(gum)||0,area,pay,elevated,art,rect,tap,crop};
+ return {street,client,surface,soil,material,stain,gum:Number(gum)||0,area,tier,points,difficulty,elevated,art,rect,tap,crop};
+});
+
+// Keep a choice of contracts open as the business grows. Prestige from a
+// more ambitious contract can move the next introduction forward.
+let threshold=0;
+jobs.forEach((job,i)=>{
+ if(i===1)threshold=jobs[0].points;
+ if(i>=5)threshold+=jobs[i-4].points;
+ job.required=threshold;
 });
 
 // Site plans, keyed by the job number. Coordinates are percentages of the
@@ -213,3 +241,5 @@ const plans = {
  93:'M12 0 L88 0 100 20 100 80 88 100 12 100 0 80 0 20 Z M14 29 L26 29 26 71 14 71 Z M74 29 L86 29 86 71 74 71 Z',
  94:'M16 0 L84 0 84 18 100 18 100 82 84 82 84 100 16 100 16 82 0 82 0 18 16 18 Z M23 31 L36 31 36 69 23 69 Z M64 31 L77 31 77 69 64 69 Z'
 };
+
+const totalPrestige=jobs.reduce((sum,job)=>sum+job.points,0);

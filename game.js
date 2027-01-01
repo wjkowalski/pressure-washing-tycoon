@@ -292,11 +292,55 @@ function prepare(){
  frame=ground.createImageData(W,H);pixels=frame.data;
 }
 // Integrate the time under the moving fan at each point, including between frames.
-function strip(x,y,X,Y,dt){
- const c=clean.data,d=grime.data,rate=cleaningRate((x+X)/2,(y+Y)/2);
+// Work in from opposite ends of the same dirt map as the player's washer.
+let crew=[];
+function helpWash(dt){
+ const floor=high()?Math.max(130,player.y-332):130;
+ const first=(floor===130?8:Math.ceil(floor/tileSize))*tilesAcross;
+ for(const [i,helper] of crew.entries()){
+  const step=i?-1:1;
+  if(helper.target<first||!dirt[helper.target]){
+   let t=i?dirt.length-1:first;
+   while(t>=first&&t<dirt.length&&(!dirt[t]||t===crew[1-i]?.target))t+=step;
+   helper.target=t>=first&&t<dirt.length?t:-1;
+  }
+  if(helper.target<0)continue;
+  const tx=(helper.target%tilesAcross+.5)*tileSize;
+  const ty=(Math.floor(helper.target/tilesAcross)+.5)*tileSize;
+  const distance=Math.hypot(tx-helper.x,ty-helper.y);
+  if(distance>110||!Number.isFinite(distance)){helper.x=tx;helper.y=ty}
+  const ratio=Math.min(1,dt*245/(distance||1));
+  const X=helper.x+(tx-helper.x)*ratio,Y=helper.y+(ty-helper.y)*ratio;
+  strip(helper.x,helper.y,X,Y,dt,true);
+  helper.x=X;helper.y=Y;
+ }
+}
+function drawHelpers(){
+ for(const [i,h] of crew.entries()){
+  if(h.target<0)continue;
+  g.save();g.translate(h.x,h.y);g.rotate(i?-.65:2.42);
+  g.lineCap='round';
+  const line=(y,end,width,color)=>{
+   g.beginPath();g.moveTo(0,y);g.lineTo(0,end);g.strokeStyle=color;g.lineWidth=width;g.stroke();
+  };
+  line(28,68,7,'#17211e');line(29,65,2,'#bcc5bd');
+  line(49,67,10,'#2b3f39');line(47,50,10,'#f4b546');
+  line(26,31,8,'#253b36');line(2,24,3,'#d7f6ff');
+  g.globalAlpha=.75;
+  g.drawImage(haze,-29,-29,58,58);
+  for(let j=0;j<8;j++){
+   g.rotate(.7854);g.fillStyle='#e1f7ff';g.fillRect(0,8+rand()*15,1.7,3);
+  }
+  g.restore();
+ }
+}
+
+function strip(x,y,X,Y,dt,assistant=false){
+ const c=clean.data,d=grime.data,rate=assistant?10:cleaningRate((x+X)/2,(y+Y)/2);
  const z=.80+.43*clamp(((y+Y)*.5-130)/840);
- const rx=67*z*fan,ry=67*z*depth;
- if(crossing)checkSplash(x,y,X,Y,rx,ry);
+ const radius=Math.max(18,38*jobScale);
+ const rx=assistant?radius:67*z*fan,ry=assistant?radius:67*z*depth;
+ if(!assistant&&crossing)checkSplash(x,y,X,Y,rx,ry);
  const ay=(Y-y)/ry,ax=(X-x)/rx,dd=ax*ax+ay*ay,inv=dd>1e-6?1/dd:0;
  const left=Math.max(0,Math.floor(Math.min(x,X)-rx)),right=Math.min(W,Math.ceil(Math.max(x,X)+rx));
  const top=Math.max(130,Math.floor(Math.min(y,Y)-ry)),bottom=Math.min(972,Math.ceil(Math.max(y,Y)+ry));
@@ -522,8 +566,8 @@ $('audio').onclick=()=>{
 
 const saveKey='pressure-washing-tycoon.v1',capacity=12;
 const gear={sprayer:0,nozzle:0,hose:0,pack:0};
-const costs={sprayer:[25,175,650,1800,5400,15700,43000,112000,280000],
- nozzle:[25,210,710,2000,6100,16200,46000,116000,289000],hose:[25],pack:[18000,39000,85000]};
+const costs={sprayer:[75,175,650,1800,5400,15700,43000,112000,280000],
+ nozzle:[75,210,710,2000,6100,16200,46000,116000,289000],hose:[75],pack:[18000,39000,85000]};
 const completed=new Set();
 let cash=0,prestige=0,connected=false,reserve=capacity,filling=false,fan=.76,paidBefore=false;
 const money=n=>'$'+n.toLocaleString('en-US');
@@ -581,7 +625,7 @@ function checkSplash(x,y,X,Y,rx,ry){
  let note='Splash '+complaints+' of 3';
  if(third){
   complaints=0;note=prestige?'−1 prestige':'Prestige stays at 0';
-  prestige=Math.max(0,prestige-1);
+  prestige=Math.max(0,prestige-1);chosenRate=Math.min(chosenRate,rateLimit());
  }
  $('remark').textContent='“Hey! Watch where you’re spraying!”   ·   '+note;
  saveGear();
@@ -664,8 +708,27 @@ function drawWalker(p){
 }
 let careerName='',adSpend=0,leadsWon=[];
 const bestKey='pressure-washing-tycoon.highscores.v1';
+let chosenRate=25,helpers=0,wages=0,equipmentSpend=0,contract;
+const rateLimit=()=>25+Math.floor(Math.sqrt(prestige));
+function quote(id){
+ const rate=Math.min(chosenRate,rateLimit());
+ const gross=jobs[id].area*rate,fee=Math.round(gross*helpers*.15);
+ return {rate,crew:helpers,gross,fee,net:gross-fee};
+}
+function savedPrestige(data){
+ const ids=[...new Set(data.completed||[])].filter(i=>Number.isInteger(i)&&jobs[i]);
+ const earned=ids.reduce((sum,i)=>sum+jobs[i].points,0);
+ const prior=data.prestigeModel===2?earned:ids.length;
+ return earned-clamp(prior-(data.prestige??prior),0,earned);
+}
+function previousPurchases(){
+ // First tools cost $25 each before square-metre pricing.
+ let total=0;
+ for(const item in gear)for(let i=0;i<gear[item];i++)total+=i===0&&item!=='pack'?25:costs[item][i];
+ return total;
+}
 function career(){
- return {cash,completed:[...completed],...gear,name:careerName,adSpend,leadsWon,prestige,complaints};
+ return {cash,completed:[...completed],...gear,name:careerName,adSpend,leadsWon,prestige,complaints,prestigeModel:2,chosenRate,helpers,wages,equipmentSpend};
 }
 function applyCareer(data){
  adSpend=data.adSpend||0;leadsWon=data.leadsWon||[];
@@ -673,17 +736,16 @@ function applyCareer(data){
  for(const item in gear)gear[item]=Number.isInteger(data[item])?clamp(data[item],0,costs[item].length):0;
  completed.clear();
  for(const n of data.completed||[])if(Number.isInteger(n)&&jobs[n])completed.add(n);
- prestige=clamp(data.prestige??completed.size,0,completed.size);complaints=data.complaints||0;
+ prestige=savedPrestige(data);complaints=data.complaints||0;
+ chosenRate=clamp(data.chosenRate||25,25,rateLimit());
+ helpers=clamp(data.helpers||0,0,2);wages=data.wages||0;
+ equipmentSpend=data.equipmentSpend??previousPurchases();
 }
 try{
  const old=JSON.parse(localStorage.getItem(saveKey));
  if(old&&Number.isSafeInteger(old.cash)&&old.cash>=0)applyCareer(old);
 }catch{$('storageNotice').hidden=false}
-function earnings(){
- let earned=cash+adSpend;
- for(const item in gear)for(let i=0;i<gear[item];i++)earned+=costs[item][i];
- return earned;
-}
+function earnings(){return cash+adSpend+wages+equipmentSpend}
 const rankOrder=(a,b)=>b.prestige-a.prestige||b.earnings-a.earnings;
 function personalScores(){
  try{return JSON.parse(localStorage.getItem(bestKey))||[]}catch{return []}
@@ -702,36 +764,72 @@ function waterPressure(){return connected?1:reserve>0&&!filling?.80:0}
 function cleaningRate(px,py){return patterns[mode].force*20.7*(1+.5*gear.sprayer)*waterPressure()*reach(px,py)/(1+.024*site)}
 function eligible(i){return !jobs[i].elevated||gear.pack>0}
 // A campaign runs until the next new contract is completed.
-const ads=[{name:'Flyers',price:10,reach:4},{name:'Mailers',price:25,reach:8}];
+const ads=[{price:10},{price:25}];
 function pendingJobs(){
  return jobs.map((_,i)=>i).filter(i=>!completed.has(i)&&(i!==99||completed.size===99));
 }
+function market(){
+ const pending=pendingJobs();
+ const pool=pending.filter(i=>jobs[i].required<=prestige);
+ // A referral keeps a business recovering from complaints playable.
+ return pool.length?pool:pending.slice(0,1);
+}
 function leads(i){
- const choices=pendingJobs().slice(2).filter(eligible);
- if(choices.length<=i)return [];
- const end=Math.min(ads[i].reach-2,choices.length);
- return choices.slice(end-1-i,end);
+ const choices=market().slice(2).filter(eligible);
+ return choices.length>i?choices.slice(-1-i):[];
 }
 function available(){
- return [...pendingJobs().slice(0,completed.size?2:1),...leadsWon];
+ return [...new Set([...market().slice(0,2),...leadsWon])];
 }
 function advertising(){
- $('advertising').hidden=!completed.size||(!leadsWon.length&&!leads(0).length);
- $('adStatus').textContent=leadsWon.length?
-  (leadsWon.length===1?'Flyers brought in one extra client.':'Mailers brought in two extra clients.')+' Offers last until you finish a new job.':
-  'Get more offers until you finish a new job.';
+ const pool=market(),next=pendingJobs().find(i=>!pool.includes(i));
+ const reserve=!gear.pack&&completed.size>=93?costs.pack[0]:0;
+ const active=$('board').hidden;
+ $('marketInfo').textContent=pool.length+' potential '+(pool.length===1?'client':'clients')+' at your prestige.'+
+  (next===undefined?'':' Reach '+jobs[next].required+' prestige for '+jobs[next].street+'.');
+ $('adStatus').textContent=leadsWon.length?'New offers from '+leadsWon.map(i=>jobs[i].street).join(' and ')+'.':
+  !leads(0).length?'No extra clients available yet.':active?'Advertise between jobs.':
+  cash<reserve+ads[0].price?'Save up for your next campaign.':'Extra offers last until you finish a new job.';
  for(const [i,ad] of ads.entries()){
-  const button=$('ad'+i),reserve=!gear.pack&&completed.size>=93?costs.pack[0]:0;
+  const button=$('ad'+i);
   button.hidden=!!leadsWon.length||!leads(i).length;
-  button.disabled=cash-ad.price<reserve;
+  button.disabled=active||cash-ad.price<reserve;
  }
 }
+function drawBusiness(){
+ $('bizCash').textContent=money(cash);
+ $('bizRep').textContent=prestige.toLocaleString('en-US');
+ $('bizDone').textContent=completed.size+' / 100';
+ $('bizSales').textContent=money(earnings());
+ $('bizEquipment').textContent=money(equipmentSpend);
+ $('bizAds').textContent=money(adSpend);
+ $('bizWages').textContent=money(wages);
+ const limit=rateLimit(),rate=$('bizRate');
+ rate.replaceChildren();
+ for(let i=25;i<=limit;i++)rate.add(new Option(money(i)+' / m²',i));
+ rate.value=chosenRate;rate.disabled=limit===25;
+ $('rateHint').textContent='Up to '+money(limit)+' / m².'+(limit<25+Math.floor(Math.sqrt(totalPrestige))?' Next raise at '+((limit-24)**2).toLocaleString('en-US')+' prestige.':'');
+ $('crewCount').textContent=helpers===0?'Solo':helpers+' helper'+(helpers===1?'':'s');
+ $('hire').disabled=helpers===2;$('dismissHelper').disabled=!helpers;
+ $('bizClose').textContent=$('board').hidden?'Back to job':'See offers';
+ $('bizNote').textContent=ready&&!finished?'Current job stays at '+money(contract.rate)+' / m²'+(contract.crew?' with '+contract.crew+(contract.crew===1?' helper':' helpers'):' solo')+'. Changes apply to your next job.':'Your rate and crew apply when you take a job.';
+ advertising();
+}
+function changeBusiness(){
+ saveGear();
+ if(!$('board').hidden)jobBoard();
+ drawBusiness();
+}
+$('bizRate').onchange=()=>{chosenRate=Number($('bizRate').value);changeBusiness()};
+$('hire').onclick=()=>{if(helpers<2){helpers++;changeBusiness()}};
+$('dismissHelper').onclick=()=>{if(helpers){helpers--;changeBusiness()}};
+$('bizClose').onclick=()=>closeRecords();
 ads.forEach((ad,i)=>{
  $('ad'+i).onclick=()=>{
   const clients=leads(i);
   if($('board').hidden||leadsWon.length||!clients.length||cash<ad.price||$('ad'+i).disabled)return;
   cash-=ad.price;adSpend+=ad.price;leadsWon=clients;
-  saveGear();jobBoard();
+  changeBusiness();
  };
 });
 function upgradeCost(item){
@@ -742,7 +840,6 @@ function upgradeCost(item){
  return price;
 }
 function updateShop(){
- advertising();
  $('balance').textContent=money(cash);$('rep').textContent=prestige;
  $('complaints').textContent=complaints?'Splashes · '+complaints+'/3':'';
  $('packCard').hidden=completed.size<70;
@@ -766,7 +863,7 @@ function updateShop(){
 for(const item in gear)$(item).onclick=()=>{
  const price=upgradeCost(item);
  if($('board').hidden||!price)return;
- cash-=price;gear[item]++;saveGear();updateShop();
+ cash-=price;equipmentSpend+=price;gear[item]++;saveGear();updateShop();
 };
 // For the photographic sites, trace the rows the washer can reach.
 function photoOutline(id){
@@ -794,7 +891,7 @@ function drawPreview(canvas,id,photo){
  b.lineJoin='round';b.strokeStyle='#372a1599';b.lineWidth=13;b.stroke(path);
  b.strokeStyle='#ffda79';b.lineWidth=7;b.stroke(path);
 }
-const prestigeAward=id=>completed.has(id)?0:1;
+const prestigeAward=id=>completed.has(id)?0:jobs[id].points;
 function prestigeLabel(points){
  return (points?'+'+points:'0')+' prestige '+(points===1?'point':'points');
 }
@@ -813,12 +910,13 @@ function jobBoard(){
   $('history').append(b);
  });
  for(const id of available()){
-  const job=jobs[id],offer=document.createElement('button');
+  const job=jobs[id],bid=quote(id),offer=document.createElement('button');
   offer.className='offer';offer.dataset.id=id;
   offer.innerHTML='<figure><canvas width="768" height="512" aria-label="Wash area outlined in gold"></canvas></figure>'+
-   '<div class="caption"><strong>'+job.street+'</strong><b>'+money(job.pay)+'</b></div>'+
+   '<div class="caption"><strong>'+job.street+'</strong><b>'+money(bid.net)+(bid.crew?' net':'')+'</b></div>'+
    '<div class="details"><span>'+job.client+'</span><span class="award">'+prestigeLabel(prestigeAward(id))+'</span></div>'+
-   '<footer><span>'+job.surface+' · '+areaLabel(job)+'<br>'+job.soil+'</span><em></em></footer>';
+   '<div class="bid">'+areaLabel(job)+' × '+money(bid.rate)+(bid.crew?' − '+money(bid.fee)+' crew':'')+'</div>'+
+   '<footer><span>'+locationNames[job.tier]+' · '+job.surface+'<br>'+job.soil+'</span><em></em></footer>';
   if(leadsWon.includes(id)){
    const tag=part('span',leadsWon.length===1?'Flyer referral':'Mailer referral');
    tag.className='referral';offer.querySelector('figure').append(tag);
@@ -833,12 +931,12 @@ function jobBoard(){
  }
  updateShop();document.title='Pressure Washing Tycoon · Job board';$('board').hidden=false;$('board').scrollTop=0;
 }
-async function startJob(id,legacy=false){
+async function startJob(id,legacy=false,accepted=null){
  if(!eligible(id))return;
- ready=false;site=id;oldLayout=legacy;paidBefore=completed.has(id);
+ ready=false;site=id;contract=accepted||quote(id);oldLayout=legacy;paidBefore=completed.has(id);
  const job=jobs[id];
  $('game').inert=false;$('board').hidden=true;$('panel').hidden=true;
- $('jobNumber').textContent=(paidBefore?'Replay ':'Job ')+String(id+1).padStart(2,'0')+'  ·  '+money(job.pay);
+ $('jobNumber').textContent=(paidBefore?'Replay ':'Job ')+String(id+1).padStart(2,'0')+'  ·  '+money(contract.net)+(contract.crew?' net':'');
  $('street').textContent=job.street;$('surface').textContent=job.surface+' · '+areaLabel(job);
  $('game').setAttribute('aria-label','Pressure Washing Tycoon · '+job.street);
  $('track').setAttribute('aria-label',job.surface+' cleaned');
@@ -1031,6 +1129,7 @@ function progress(q){
  $('fill').style.width=clamp(q)*100+'%';
 }
 function begin(){
+ crew=Array.from({length:contract.crew},()=>({target:-1}));
  clearInput();paused=finished=false;ending=0;lifted=0;
  connected=false;filling=false;reserve=capacity;meter();
  $('game').classList.remove('finished');$('panel').hidden=true;
@@ -1048,7 +1147,7 @@ function finish(){
  inspectDirt(false);bird=false;camera.goal=1;
  camera.endView={x:camera.x,y:camera.y,z:camera.zoom};
  if(!paidBefore)leadsWon=[];
- cash+=jobs[site].pay;prestige+=prestigeAward(site);completed.add(site);saveGear();meter();
+ cash+=contract.net;wages+=contract.fee;prestige+=prestigeAward(site);completed.add(site);saveGear();meter();
  progress(1);$('game').classList.add('finished');run();
 }
 function dialog(done){
@@ -1057,7 +1156,7 @@ function dialog(done){
  $('title').textContent=done?job.surface+' complete':'Restart this job?';
  $('desc').textContent='Your cleaning progress on this job will be lost.';
  $('jobCash').hidden=!done;
- $('jobCash').textContent='+'+money(job.pay)+'   ·   '+prestigeLabel(paidBefore?0:1);
+ $('jobCash').textContent='+'+money(contract.net)+(contract.crew?' net':'')+'   ·   '+prestigeLabel(paidBefore?0:job.points);
  if(done&&completed.size===100)$('title').textContent='100 contracts complete';
  $('leave').hidden=done||!completed.size;
  $('cancel').hidden=done;$('action').textContent=done?'Next jobs →':'Restart';
@@ -1276,6 +1375,7 @@ function loop(ms){
   soak(contact?u:px,contact?v:py,px,py,slice,now);
   const fresh=clamp((lifted-before)/(slice*38000));
   emit(px,py,slice,fresh);sound(true,fresh,Math.min(speed,2000));
+  if(crew.length)helpWash(slice);
 
   if(!connected){
    reserve=Math.max(0,reserve-slice);meter();
@@ -1286,6 +1386,7 @@ function loop(ms){
  }else{pressure=0;if(contact)sound(false,0,0)}
  contact=down&&!finished&&(pointer!==null||hold||locked)&&(scraping||waterPressure()>0);
  g=marks;g.clearRect(0,0,W,H);
+ if(contact&&!scraping&&crew.length)drawHelpers();
  if(crossing&&!finished)drawWalker(crossing);
  splash(dt);
  if(inspect&&!finished)showDirt();
@@ -1325,7 +1426,7 @@ function waitFor(request){
  });
 }
 function snapshot(name){
- const job=ready&&!finished?{site,layout:oldLayout?1:2,percent,connected,reserve,filling,mode,scraping,gum,
+ const job=ready&&!finished?{site,contract,layout:oldLayout?1:2,percent,connected,reserve,filling,mode,scraping,gum,
    flight,player,bird,camera,lifted,dirtyTiles,dirt,crossing,walkDelay}:null;
  return {...career(),name,job,when:Date.now()};
 }
@@ -1353,7 +1454,13 @@ function openRecords(scores){
   wasPaused=paused;paused=true;clearInput();inspectDirt(false);
   records.showModal();
  }
- $('savePane').hidden=scores;$('scorePane').hidden=!scores;
+ const business=scores==='business';
+ records.classList.toggle('business',business);
+ $('savePane').hidden=!!scores;$('scorePane').hidden=scores!==true;$('businessPane').hidden=!business;
+ if(business){
+  $('recordTitle').textContent=careerName||'My business';
+  drawBusiness();records.scrollTop=0;return;
+ }
  $('recordTitle').textContent=scores?'High scores':'Saved games';
  if(scores){
   $('submitMessage').textContent='';
@@ -1376,7 +1483,7 @@ records.onclose=()=>{
 };
 $('closeRecords').onclick=closeRecords;
 records.oncancel=e=>{e.preventDefault();closeRecords()};
-document.querySelectorAll('[data-records]').forEach(b=>b.onclick=()=>openRecords(b.dataset.records==='scores'));
+document.querySelectorAll('[data-records]').forEach(b=>b.onclick=()=>openRecords(b.dataset.records==='business'?'business':b.dataset.records==='scores'));
 function part(tag,value){
  const element=document.createElement(tag);element.textContent=value;return element;
 }
@@ -1391,7 +1498,7 @@ async function listSaves(){
    const row=part('div',''),info=part('div',''),load=part('button','Load');
    row.className='saveRow';
    const progress=save.job?jobs[save.job.site].street+' · '+save.job.percent+'%':'Job board';
-   info.append(part('b',save.name),part('span',progress+' · '+money(save.cash)+' · '+(save.prestige??save.completed.length)+' prestige'));
+   info.append(part('b',save.name),part('span',progress+' · '+money(save.cash)+' · '+savedPrestige(save)+' prestige'));
    load.onclick=()=>loadGame(save.name);row.append(info,load);list.append(row);
   }
  }catch{$('saveMessage').textContent='Saved games are unavailable. Check browser storage permissions.'}
@@ -1426,7 +1533,7 @@ async function loadGame(name){
   if(!save||save.job&&coat?.length!==N)throw Error('Incomplete save');
   applyCareer(save);
   if(save.job){
-   await startJob(save.job.site,save.job.layout!==2);
+   await startJob(save.job.site,save.job.layout!==2,save.job.contract);
    if(!ready)throw Error('Job unavailable');
    restoreSurface(save.job,coat);
   }else jobBoard();

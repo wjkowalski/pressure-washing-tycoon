@@ -292,3 +292,39 @@ kbd{font-family:inherit;font-size:.87em;font-weight:600;padding:3px 6px;border:1
 @media(max-width:485px){#advertising button{min-width:0;flex:auto;padding:8px;font-size:14px}}
 #remark:not(:empty){position:absolute;top:19%;left:50%;transform:translateX(-50%);border-radius:10px;padding:10px 16px;background:#1f1914ed;color:#ffda98;box-shadow:0 2px 14px #0003;font-size:clamp(13px,1.15vw,18px);font-weight:600;text-align:center;width:max-content;max-width:95%;pointer-events:none}
 #totals #complaints{color:#ffda98;font-size:12px}#complaints:empty{display:none}
+
+#records.business{width:min(650px,95vw);font-variant-numeric:tabular-nums}
+#records.business h2{overflow-wrap:anywhere}
+#records.business #closeRecords{flex:none}
+.recordButtons [data-records=business],#board .recordButtons [data-records=business]{color:var(--sun);border-color:#ffd06566;background:#ffd0650c}
+#board .recordButtons{flex-wrap:wrap}
+.figures,.accounts{display:grid;grid-template-columns:repeat(3,1fr);font-size:13px;color:#c0d1c9;gap:8px;margin:18px 0}
+.figures{background:#08171275;padding:14px;border-radius:10px}
+.figures b,.accounts b{display:block;color:white;margin-top:4px;font-size:clamp(16px,3vw,24px);letter-spacing:-.03em}
+.figures b{color:var(--sun)}
+.accounts{grid-template-columns:repeat(4,1fr)}
+.accounts b{font-size:16px}
+.bizLine,.crewBox{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bizLine{margin:16px 0;flex-wrap:wrap}
+.bizLine label,.bizLine strong{font-size:17px;font-weight:700}
+#records .bizLine p,#records #advertising p,#records #bizNote{line-height:1.4;margin:4px 0 0;color:#c3d7cd;font-size:13px}
+#records #advertising p#adStatus{color:var(--sun)}
+#records #bizNote{font-style:italic}
+#records #advertising button{color:var(--sun);background:#2b4940;min-width:120px}
+#records #advertising span{display:block}
+#records #advertising button:disabled,#records .crewBox button:disabled{opacity:.45}
+#bizRate{color:var(--sun);font:inherit;font-weight:650;background:#1b3028;padding:8px;border-radius:7px;border:1px solid #ffffff35;min-width:146px}
+#bizRate:disabled{opacity:1}
+.crewBox b{min-width:82px;font-size:14px;text-align:center}
+#records .crewBox button{font-size:20px;padding:4px;width:34px}
+#records #bizClose{width:100%;font-size:15px;padding:11px}
+.offer .bid{margin:-4px 18px 13px;color:#c2dcd4;font-weight:500;font-size:14px}
+@media(max-width:550px){
+ .accounts{grid-template-columns:repeat(2,1fr)}
+ .figures{padding:10px;grid-template-columns:1.25fr 1fr 1fr}
+ .figures b{font-size:14px}
+ .figures,.accounts{font-size:12px}
+ #records #advertising button{flex:auto}
+ #controls .recordButtons{flex-wrap:wrap}
+ .offer .bid{margin-inline:12px}
+}

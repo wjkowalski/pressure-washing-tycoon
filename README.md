@@ -2,7 +2,7 @@
 
 [Play the game](https://wjkowalski.github.io/pressure-washing-tycoon/)
 
-Start outside Ortiz Bodega with a backpack of water, a round nozzle and a scraper. Wash the sidewalk and scrape off all five pieces of gum to earn your first $25. Spend it on an adjustable nozzle, a stronger sprayer or a hose. Work your way through 100 contracts to the Great Pyramid of Giza.
+Start outside Ortiz Bodega with a backpack of water, a round nozzle and a scraper. Wash the sidewalk and scrape off all five pieces of gum to earn $100 for four square metres. An adjustable nozzle, stronger sprayer or hose costs $75 each. Work your way through 100 contracts to the Great Pyramid of Giza.
 
 Each contract has its own footprint and area. Later contracts take more passes with the same nozzle. The game compresses real-world distances so even the largest sites fit on screen. Hold H to see the remaining dirt around curves, pools and planting beds. Older named saves keep the original surface for the job in progress.
 
@@ -33,9 +33,15 @@ Use **Save / load** during a job or on the job board. Give a game a name to save
 
 The **This browser** tab records personal bests automatically. After completing a job, open **High scores**, enter your public nickname and press **Submit**. No sign-in is required. The game sends your nickname, prestige and lifetime earnings to the score service. Saved games stay in your browser. The public board keeps the top 100 self-reported scores, with the best entry for each nickname. Nicknames are shared, so pick something distinctive.
 
-## Advertising
+## Business
 
-From the job board, spend $10 of game cash on flyers to attract one extra client, or $25 on mailers to attract two. The offers last until you complete a new contract. Replaying an old job keeps them available. Advertising costs come out of your balance and leave lifetime earnings unchanged.
+Open **Business** on the left or on the job board. Check your balance, prestige, completed contracts, lifetime revenue and spending. Set a rate starting at $25 per square metre. The maximum rises by $1 at 1, 4, 9, 16 and subsequent square numbers of prestige points. Select a higher rate to charge it.
+
+Hire up to two helpers. They wash while you spray and leave the gum to you. Each earns 15% of the quote, with the total rounded to the nearest dollar. The board shows your take-home pay. Your crew and rate stay fixed after you accept a job, including when you save and reload.
+
+Prestige rewards area, location and difficulty. The game takes the square root of the area divided by four, multiplies it by the location and difficulty factors and rounds to the nearest point. Ortiz Bodega earns 1 point, Skyline Plaza earns 102 and Giza earns 992. Older careers automatically receive the new points with past splash penalties deducted. Submit your updated score to refresh your public entry.
+
+Higher prestige opens up new clients. Between jobs, spend $10 on flyers for one extra offer or $25 on mailers for two. The Business page shows the next client and the prestige needed. Campaigns only sell when there are enough eligible clients. Extra offers last until you complete a new contract. Replaying an old job keeps them available.
 
 ## Running locally
 
