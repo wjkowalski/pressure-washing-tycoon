@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pressure Washing Tycoon · Ortiz Bodega</title>
+<style>
+*{box-sizing:border-box}
+:root{--gold:#ffd171;--blue:#82daf1;--text:#e2e7e2;--edge:#ffffff23;color-scheme:dark}
+body{margin:0;background:#111b19;color:white;font:500 14px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;user-select:none;display:grid;grid-template-columns:clamp(185px,16vw,235px) minmax(0,1fr);height:100dvh;overflow:hidden}
+aside{min-height:0;display:flex;flex-direction:column;padding:clamp(13px,2.9vh,34px) clamp(12px,1.5vw,25px);background:linear-gradient(160deg,#213731,#101c19 85%);border-right:1px solid var(--edge);gap:clamp(12px,3vh,36px);overflow:auto;scrollbar-width:thin}
+.brand{display:flex;align-items:center;gap:10px;font-weight:780;letter-spacing:-.035em;line-height:1.04;font-size:clamp(15px,1.25vw,19px)}
+.brand svg{width:26%;color:var(--gold);flex-shrink:0}
+small{display:block;color:var(--gold);font-size:11px;font-weight:750;letter-spacing:.16em;text-transform:uppercase}
+.group{display:grid;gap:clamp(5px,1.4vh,16px);border-top:1px solid var(--edge);padding-top:clamp(12px,2vh,27px)}
+.line,button,.stats{display:flex;align-items:center;justify-content:space-between;gap:5px}
+button{font:inherit;text-align:left;border:none;background:transparent;color:inherit;padding:0;cursor:pointer}
+button:hover{color:var(--gold)}
+button:disabled{opacity:.65;cursor:default}
+kbd{font-family:inherit;font-size:12px;font-weight:620;letter-spacing:.02em;min-width:23px;line-height:20px;text-align:center;background:#ffffff0e;border:1px solid #ffffff34;border-bottom-width:2px;padding:1px 6px;border-radius:5px;white-space:nowrap}
+.group .on kbd{background:var(--gold);color:#101c19}
+#price{display:flex;justify-content:space-between;color:var(--gold);align-items:baseline;padding-top:12px;border-top:1px solid var(--edge);font-size:20px;font-weight:700;letter-spacing:-.02em}
+#footer{margin-top:auto}
+#footer button{font-size:13px;color:#d6e1da}
+main{position:relative;isolation:isolate;min-width:0;min-height:0;background:radial-gradient(#394a45,#162420)}
+#play,main:after{position:absolute;inset:0;width:100%;height:100%}
+main:after{content:"";z-index:1;pointer-events:none;background:linear-gradient(180deg,#07120fee,#07120f75 9%,transparent 23%,transparent 78%,#07120f77),radial-gradient(ellipse at center,transparent 55%,#07120f3d)}
+#play{display:block;outline:none;cursor:crosshair;touch-action:none}
+header,#lower,#status{position:absolute;z-index:2;pointer-events:none;text-shadow:0 1px 6px #000a}
+header{top:0;left:0;width:100%;display:grid;grid-template-columns:1fr 35% 1fr;align-items:center;gap:20px;padding:clamp(16px,3.4vh,35px) 3%}
+h1{font-size:clamp(18px,2vw,32px);margin:2px 0 0;letter-spacing:-.04em;line-height:1.08}
+.stats{font-size:clamp(14px,1.24vw,20px);font-weight:650;letter-spacing:-.024em;margin-bottom:7px}
+.stats b{font-variant-numeric:tabular-nums}
+.track{height:6px;background:#ffffff40;border-radius:3px;overflow:hidden}
+.track i{display:block;background:var(--gold);height:100%;width:100%;transform-origin:left}
+#progress{transform:scaleX(0)}
+#tank{justify-self:end;width:76%;max-width:190px}
+#water{background:var(--blue)}
+#tank .stats{font-size:clamp(13px,1.15vw,19px)}
+#lower{inset:auto 3% 4%;display:flex;align-items:end;justify-content:space-between;font-weight:650;letter-spacing:-.01em}
+#lower span{background:#0d1c19df;padding:8px 13px;border-radius:7px;border:1px solid #ffffff24}
+#status{bottom:13%;left:50%;transform:translateX(-50%);color:#fff;text-align:center;font-weight:650;background:#0e1918e8;padding:10px 17px;border-radius:9px;width:max-content;max-width:90%}
+#status:empty,[hidden]{display:none!important}
+#center{z-index:2;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);height:4px;width:4px;background:#fff9;border-radius:100%;box-shadow:0 0 2px #0009;pointer-events:none}
+dialog{background:#142620;color:white;border:1px solid #ffffff38;border-radius:20px;max-width:91vw;padding:32px;box-shadow:0 22px 60px #0b140fa6}
+dialog::backdrop{background:#101a175c}
+dialog h2{font-size:31px;line-height:1.05;letter-spacing:-.04em;margin:10px 0 14px}
+dialog p{color:#d1e2db;font-size:16px;margin:0 0 22px}
+dialog button{display:block;text-align:center;background:var(--gold);color:#15251d;font-weight:700;padding:12px 18px;border-radius:8px;width:100%}
+dialog button:hover{color:#102c1d;background:#ffe2a8}
+@media(max-height:690px),(max-width:1000px){aside{gap:10px;padding:12px;font-size:13px}.group{padding-top:10px;gap:7px}kbd{font-size:11px;line-height:18px}.brand{font-size:15px}.group small{font-size:10px}}
+@media(max-width:800px){body{grid-template-columns:148px 1fr}aside{padding:9px;font-size:12px}header{grid-template-columns:1fr 1fr;gap:10px}#tank{width:100%;grid-area:1/2}header>div:nth-child(2){grid-column:1/3}#lower span{font-size:11px;padding:5px 7px}#footer button{font-size:12px}}
+</style>
+</head>
+<body>
+<aside>
+<div class="brand"><svg viewBox="0 0 52 49" aria-hidden="true"><path fill="currentColor" d="M25 3H50L35 17H10Z M8 21H20L6 46H0Z M24 21H30L26 46H13Z M34 21H38L49 46H35Z"/></svg>Pressure<br>Washing Tycoon</div>
+<div class="group"><small>Movement</small>
+<div class="line">Walk<kbd>W A S D</kbd></div>
+<div class="line">Look<kbd>Mouse / ↑↓←→</kbd></div>
+<button id="view"><span>Look down</span><kbd>V</kbd></button>
+<div class="line">Free cursor<kbd>Esc</kbd></div>
+</div>
+<div class="group"><small>Tools</small>
+<div class="line"><span id="action">Spray</span><kbd>Click / Space</kbd></div>
+<button id="swap"><span>Scraper</span><kbd>E</kbd></button>
+<button id="refill">Refill tank<kbd>R</kbd></button>
+<button id="inspect">Find dirt<kbd>Hold H</kbd></button>
+</div>
+<div id="price"><small>Job value</small>$100</div>
+<div id="footer" class="group"><button id="audio" aria-pressed="true">Sound <span>On</span></button>
+<button id="restart">Restart job <span>↻</span></button></div>
+</aside>
+<main>
+<canvas id="play" tabindex="0" aria-label="Ortiz Bodega, first-person pressure washing. Click to control the camera. Arrow keys also turn the camera."></canvas>
+<header>
+<div><small>Job 01 &nbsp; / &nbsp; 4 m²</small><h1>Ortiz Bodega</h1></div>
+<div><div class="stats">Sidewalk<b id="pct">0%</b></div><div class="track"><i id="progress"></i></div></div>
+<div id="tank"><div class="stats"><span id="kind">Backpack</span><b id="remaining">100%</b></div><div class="track"><i id="water"></i></div></div>
+</header>
+<i id="center" hidden></i>
+<div id="status" role="status">Preparing the street…</div>
+<div id="lower"><span id="tool">Round nozzle</span><span id="gum">5 pieces of gum</span></div>
+</main>
+<dialog id="modal"><small>Ortiz Bodega</small><h2></h2><p></p><button id="confirm"></button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
+<script type="module" src="./game.js"></script>
+</body>
+</html>
