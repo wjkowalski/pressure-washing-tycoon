@@ -1,7 +1,7 @@
-import {floorBand} from './campaign.js?v=3e8afe2';
-import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=3e8afe2';
-import {landmark} from './locations.js?v=3e8afe2';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=3e8afe2';
+import {floorBand} from './campaign.js?v=257c63d';
+import {terrain,pose,hasOilOrRubber,rinseRate,foamAt} from './surface.js?v=257c63d';
+import {landmark} from './locations.js?v=257c63d';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=257c63d';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1424,6 +1424,8 @@ function loadGear(){
  if(!gear.hose)connected=false;
  // Accounts that already owned the foamer start with one full bottle.
  ledger.foamLeft=gear.detergent?clamp(ledger.foamLeft??bottle,0,bottle):0;
+ // Earlier saves recorded the fill level but not the number of purchases.
+ if(!Number.isSafeInteger(ledger.refills)||ledger.refills<0)ledger.refills=0;
  if(!gear.detergent)soaping=false;
 }
 function saveLedger(){
@@ -1433,12 +1435,14 @@ function saveLedger(){
 }
 const unlockJobs={pack:70,specs:80};
 function lockedItem(item){return !gear[item]&&ledger.completed.length<(unlockJobs[item]||0)}
+const fullRefill=()=>refillCents*2**ledger.refills;
 function offer(item){
- if(item==='detergent'&&gear.detergent)return Math.ceil((bottle-ledger.foamLeft)*refillCents/bottle);
+ if(item==='detergent'&&gear.detergent)return Math.ceil((bottle-ledger.foamLeft)*fullRefill()/bottle);
  return (costs[item][gear[item]]||0)*100;
 }
 function displayShop(message=''){
  $('storeCash').textContent=money(ledger.cash);
+ $('refillPrice').textContent=money(fullRefill());
  for(const item in costs){
   const level=gear[item],price=offer(item),button=$(item);
   $(item+'Level').textContent=level&&costs[item].length>1?'Lv. '+level:'';
@@ -1476,19 +1480,21 @@ function openShop(){
 }
 function buy(item){
  if(!shop.open||!stored)return;
- const before=gear[item];
+ const before=gear[item],quoted=offer(item);
  readLedger();
  const price=offer(item);
- if(lockedItem(item)||before!==gear[item]||!price||price>ledger.cash||!stored){
+ if(lockedItem(item)||price!==quoted||before!==gear[item]||!price||price>ledger.cash||!stored){
   equipmentUI();displayShop('Balance and equipment refreshed.');return;
  }
- const oldCapacity=capacity(),oldFoam=ledger.foamLeft;
+ const oldCapacity=capacity(),oldFoam=ledger.foamLeft,oldRefills=ledger.refills;
  ledger.cash-=price;
- if(item==='detergent'){gear.detergent=1;ledger.foamLeft=bottle}
- else gear[item]++;
+ if(item==='detergent'){
+  if(before)ledger.refills++;
+  gear.detergent=1;ledger.foamLeft=bottle;
+ }else gear[item]++;
  saveLedger();
  if(!stored){
-  ledger.cash+=price;gear[item]=before;ledger.foamLeft=oldFoam;ledger.gear={...gear};balances();
+  ledger.cash+=price;gear[item]=before;ledger.foamLeft=oldFoam;ledger.refills=oldRefills;ledger.gear={...gear};balances();
  }
  if(item==='robot'&&stored)setupRobot();
  flight.fuel+=capacity()-oldCapacity;fuelUI();equipmentUI();updateAvailability();
