@@ -1,15 +1,29 @@
 import * as T from './three.module.min.js';
 
-// The stain type describes the dominant dirt. Mixed jobs like clay and oil
-// also name a second substance. Only the visible marks resist plain water.
-export function hasOilOrRubber(job){
- return ['oil','rubber'].includes(job.stain)||/\b(oil|rubber|tyre|grease)\b/i.test(job.dirt);
+// The byte stored at each pixel identifies the visible mark, even on mixed jobs.
+// Keep the cleaner codes stable. Older saved foam always means Eco Detergent.
+export const cleaners={
+ detergent:{code:0,name:'Eco Detergent',stock:'foamLeft',refills:'refills',color:'#9bffcd'},
+ degreaser:{code:1,name:'Degreaser',stock:'greaseLeft',refills:'greaseRefills',color:'#ffd08a'},
+ mossRemover:{code:2,name:'Moss Remover',stock:'mossLeft',refills:'mossRefills',color:'#c8f776'},
+ scaleRemover:{code:3,name:'Scale Remover',stock:'scaleLeft',refills:'scaleRefills',color:'#a6caff'}
+};
+const soils=[
+ // Mark, relative time with water, best foam (or water for loose dirt).
+ ['Grime',1,'detergent'],['Grit',.85],['Dust',.7],['Muddy prints',2,'detergent'],
+ ['Mud',3,'detergent'],['Clay',4,'detergent'],['Food',3.5,'detergent'],['Fruit',4,'detergent'],
+ ['Rubber',9,'degreaser'],['Oil',12,'degreaser'],['Grease',11,'degreaser'],['Soot',6,'degreaser'],
+ ['Moss',6,'mossRemover'],['Algae',5,'mossRemover'],['Leaves',1.5,'detergent'],
+ ['Salt',3,'scaleRemover'],['Scale',8,'scaleRemover'],['Rust',10,'scaleRemover']
+].map(([name,effort,best])=>({name,effort,code:cleaners[best]?.code,hint:name+' · '+(cleaners[best]?.name||'Water')}));
+export const stainHint=mark=>soils[mark].hint;
+export function rinseRate(mark,treated,product=0){
+ const {effort,code}=soils[mark];
+ if(!treated)return 1/effort;
+ if(product===code)return 2;
+ // Eco foam still helps with every stain. A mismatched specialist helps less.
+ return product===0?1.6/Math.sqrt(effort):1.15/effort;
 }
-export function rinseRate(alpha,treated){
- const strength=Math.min(1,alpha/128);
- return treated?1.5+.5*strength:1/(1+11*strength);
-}
-
 // A light pass wets the surface. More foam builds a dense coat. Water
 // strips it back to 1, the invisible trace that keeps the stain softened.
 export function foamAt(x,y,falloff,old,energy){
@@ -76,9 +90,25 @@ function tiles(job,canvas,slice){
 }
 // Both ground renderers print these marks at the same physical scale.
 // A separate random sequence keeps the layout fixed when resuming a job.
-export function drawDirt(job,ctx,ppm){
+export function drawDirt(job,output,ppm){
  const {id,dirt}=job,type=job.stain;
- const w=ctx.canvas.width,h=ctx.canvas.height,scale=ppm/128,W=w/scale,H=h/scale;
+ const w=output.canvas.width,h=output.canvas.height,scale=ppm/128,W=w/scale,H=h/scale;
+ const layer=document.createElement('canvas');layer.width=w;layer.height=h;
+ const ctx=layer.getContext('2d',{willReadFrequently:true});
+ const deposits=new Uint8Array(w*h);
+ let mark=0;
+ // Composite in drawing order. A faint edge does not replace the stain below it.
+ function finishLayer(){
+  if(!mark)return;
+  const pixels=ctx.getImageData(0,0,w,h).data;
+  for(let i=0;i<deposits.length;i++)if(pixels[i*4+3]>=56)deposits[i]=mark;
+  output.drawImage(layer,0,0);
+  ctx.clearRect(0,0,W,H);ctx.globalAlpha=1;
+ }
+ function begin(name){
+  finishLayer();
+  mark=soils.findIndex(s=>s.name===name);
+ }
  let seed=id*1021;
  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  const dot=(x,y,a,b=a,angle=0)=>{ctx.beginPath();ctx.ellipse(x,y,a,b,angle,0,Math.PI*2);ctx.fill()};
@@ -99,10 +129,8 @@ export function drawDirt(job,ctx,ppm){
   }
  }
  ctx.save();ctx.scale(scale,scale);
- // Capture only the oil, grease and rubber. Salt, salsa and other overlapping
- // marks can then have their own colour without inheriting oil's resistance.
- let resistance=null;
- if(hasOilOrRubber(job)){
+ if(type==='rubber'||/tyre|rubber/i.test(dirt)){
+  begin('Rubber');
   ctx.fillStyle='#201e1b';
   if([16,18,39,40].includes(id)){
    scatter(2,()=>{
@@ -110,33 +138,32 @@ export function drawDirt(job,ctx,ppm){
     ctx.lineWidth=3+rnd()*3;ctx.strokeStyle='#292322';
     ctx.beginPath();ctx.arc(0,0,13+rnd()*18,.4,1.2+rnd());ctx.stroke();
    });
-  }else if(/tyre|rubber/i.test(dirt)||type==='rubber'){
+  }else{
    for(let y=0;y<H;y+=12)for(const side of [-1,1]){
     const x=W/2+side*112+(id===3?1:65)*Math.sin(y*.008);
     ctx.globalAlpha=.46+.3*rnd();
     ctx.fillRect(x-13,y,26,9);ctx.fillRect(x-9,y,5,12);ctx.fillRect(x+4,y,5,12);
    }
   }
-  if(type==='oil'||/oil|grease/i.test(dirt)){
-   if(id===8){
-    for(let y=5;y<H;y+=7+rnd()*18){
-     ctx.globalAlpha=.5+rnd()*.47;
-     dot(W*.5+161*Math.sin(y*Math.PI/832)+rnd()*28-14,y,1+rnd()*3,2+rnd()*8);
-    }
-   }else scatter(.64,()=>splash(/transmission/i.test(dirt)?'#531e20':'#18151a',1.18));
-  }
-  const alpha=ctx.getImageData(0,0,w,h).data;
-  resistance=new Uint8Array(w*h);
-  for(let i=0;i<resistance.length;i++)resistance[i]=alpha[4*i+3];
-  ctx.globalAlpha=1;
+ }
+ if(type==='oil'||/oil|grease/i.test(dirt)){
+  begin(/grease/i.test(dirt)?'Grease':'Oil');
+  if(id===8){
+   for(let y=5;y<H;y+=7+rnd()*18){
+    ctx.globalAlpha=.5+rnd()*.47;
+    dot(W*.5+161*Math.sin(y*Math.PI/832)+rnd()*28-14,y,1+rnd()*3,2+rnd()*8);
+   }
+  }else scatter(.64,()=>splash(/transmission/i.test(dirt)?'#531e20':'#18151a',1.18));
  }
  if(id===1||id===3||id===5||id===13){
+  begin('Grit');
   scatter(82,i=>{
    ctx.rotate(rnd()*6.28);ctx.fillStyle=i%5?'#382d22':'#b59975';
    ctx.globalAlpha=.4+rnd()*.45;ctx.fillRect(0,0,1+rnd()*3,1+rnd()*1.5);
   });
  }
  if(id===11){
+  begin('Muddy prints');
   for(let j=0;j<58;j++){
    const u=17+j%25*30;
    ctx.save();ctx.translate(u,118+Math.floor(j/25)*285+57*Math.sin(u*.011)+(j%2?-9:9));ctx.rotate(Math.PI/2+.54*Math.cos(u*.011));
@@ -145,15 +172,18 @@ export function drawDirt(job,ctx,ppm){
    ctx.restore();
   }
  }else if(id===10||type==='gum'||/foot traffic/i.test(dirt)){
+  begin('Muddy prints');
   for(let y=8;y<H;y+=43){
    ctx.save();ctx.translate(W*.46+68*Math.sin(y*.008)+(y%2?13:-13),y);
    ctx.rotate(.55*Math.cos(y*.008));ctx.fillStyle='#271c15';ctx.globalAlpha=.74;
    dot(0,0,6.2,10);dot(0,17,5,5.5);ctx.restore();
   }
  }else if(type==='mud'){
+  begin(/clay/i.test(dirt)?'Clay':'Mud');
   scatter(.9,()=>splash(/clay/i.test(dirt)?'#b65225':'#653817',1.45));
  }
  if(id===2||type==='moss'||type==='algae'){
+  begin(type==='algae'?'Algae':'Moss');
   scatter(id===2?9:1.45,(_,y)=>{
    // Moss follows the staggered stone joints at Cedar Lane.
    if(id===2)ctx.translate(0,Math.round(y/38.4)*38.4-y);
@@ -165,16 +195,21 @@ export function drawDirt(job,ctx,ppm){
    }
   });
  }
- if(id===5||/leaves/i.test(dirt))scatter(3.5,i=>{
-  ctx.rotate(rnd()*6.28);ctx.fillStyle=['#aa5c20','#d09a36','#672e15','#868032'][i%4];
-  ctx.globalAlpha=.86;ctx.beginPath();ctx.moveTo(-13,0);ctx.quadraticCurveTo(0,-11,13,0);ctx.quadraticCurveTo(1,12,-13,0);ctx.fill();
-  ctx.fillStyle='#4a3216';ctx.fillRect(-16,-.45,26,1);
- });
+ if(id===5||/leaves/i.test(dirt)){
+  begin('Leaves');
+  scatter(3.5,i=>{
+   ctx.rotate(rnd()*6.28);ctx.fillStyle=['#aa5c20','#d09a36','#672e15','#868032'][i%4];
+   ctx.globalAlpha=.86;ctx.beginPath();ctx.moveTo(-13,0);ctx.quadraticCurveTo(0,-11,13,0);ctx.quadraticCurveTo(1,12,-13,0);ctx.fill();
+   ctx.fillStyle='#4a3216';ctx.fillRect(-16,-.45,26,1);
+  });
+ }
  if(id===9||type==='berry'||type==='food'||/cola|soda|fruit/i.test(dirt)){
+  begin(type==='berry'?'Fruit':'Food');
   const dye=id===9||type==='food'?'#b83412':type==='berry'?'#7c2148':'#532616';
   scatter(1,()=>splash(dye,.85));
  }
- if(type==='salt'||type==='chalk'||/salt/i.test(dirt)){
+ if(type==='salt'||(type==='chalk'&&!/dust/i.test(dirt))||/salt/i.test(dirt)){
+  begin(type==='chalk'?'Scale':'Salt');
   scatter(1,()=>{
    ctx.scale(1,.5+rnd()*.6);ctx.rotate(rnd()*6.28);ctx.strokeStyle='#f4eed5';
    const rad=11+rnd()*27;
@@ -186,6 +221,7 @@ export function drawDirt(job,ctx,ppm){
   });
  }
  if(type==='soot'||/rust/i.test(dirt)){
+  begin(/rust/i.test(dirt)?'Rust':'Soot');
   scatter(1.6,()=>{
    ctx.rotate(/rust/i.test(dirt)||job.elevated?1.54:.35);
    ctx.fillStyle=/rust/i.test(dirt)?'#a64514':'#191820';
@@ -195,6 +231,7 @@ export function drawDirt(job,ctx,ppm){
   });
  }
  if(id===6||type==='sand'||/pollen|dust/i.test(dirt)){
+  begin('Dust');
   scatter(2,()=>{
    ctx.rotate(id===6?rnd()*6.28:-.38);
    ctx.fillStyle=id===6?'#eef6ff':/pollen/i.test(dirt)?'#f1c342':/red/i.test(dirt)?'#c06a35':'#f3d59e';
@@ -205,8 +242,8 @@ export function drawDirt(job,ctx,ppm){
    }
   });
  }
- ctx.restore();
- return resistance;
+ finishLayer();ctx.restore();
+ return deposits;
 }
 function lines(job,canvas){
  const ctx=canvas(1024),n=job.id;
@@ -397,11 +434,16 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
  function addFoam(s){
   s.foam=s.foamMask.value=mask(new Uint8Array(res*res),res);
  }
+ function visibleMark(x,z){
+  const tile=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
+  const cleaned=tile?.values?.[x%res+(z%res)*res];
+  return !tile||cleaned>=outside?0:depositAt(x,z);
+ }
  function treatedAt(x,z){
   const tile=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
   return !!tile?.foam?.image.data[x%res+(z%res)*res];
  }
- function cleanAt(x,z,energy,limit,now,foamFalloff,instant){
+ function cleanAt(x,z,energy,limit,now,foamFalloff,instant,product){
   const s=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
   if(!s)return 0;
   if(!s.values)prepare(s);
@@ -412,10 +454,14 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    const applied=s.foam.image.data;
    const cover=instant?0:foamAt(x,z,foamFalloff,applied[k],energy);
    if(cover!==applied[k]){applied[k]=cover;s.foamy=true;changed.add(s)}
-   if(foamFalloff)return 0;
+   if(foamFalloff){
+    if(product&&!s.product)s.product=new Uint8Array(res*res);
+    if(s.product&&cover)s.product[k]=product;
+    return 0;
+   }
   }
   if(old===255)return 0;
-  if(!instant&&(imprint||s.foam))energy*=rinseRate(imprint?depositAt(x,z):0,s.foam?.image.data[k]);
+  if(!instant)energy*=rinseRate(depositAt(x,z),s.foam?.image.data[k],s.product?.[k]);
   s.wet.value=now;
   const next=instant?255:Math.min(limit*255,old+energy*(.55+((x*293^z*317)&255)*.0027)*255);
   if(next<=old)return 0;
@@ -451,22 +497,23 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   for(const s of sections.values())if(s.values){
    parts[s.index].dispose();s.tex.dispose();parts[s.index]=fresh;
    s.foam?.dispose();s.foamy=false;
-   s.values=s.tex=s.preview=s.foam=s.foamMask=null;
+   s.values=s.tex=s.preview=s.foam=s.foamMask=s.product=null;
   }
   changed.clear();
  }
  // Only touched tiles have masks. Rebuild their materials on load.
  function snapshot(){
   const tiles=[];
-  for(const [key,s] of sections)if(s.values)tiles.push([key,s.values,s.foam?.image.data]);
+  for(const [key,s] of sections)if(s.values)tiles.push([key,s.values,s.foam?.image.data,s.product]);
   return tiles;
  }
  function restore(tiles){
-  for(const [key,values,suds] of tiles){
+  for(const [key,values,suds,product] of tiles){
    const s=sections.get(key);prepare(s);s.values.set(values);
+   if(product)s.product=product;
    if(suds){addFoam(s);s.foam.image.data.set(suds);s.foamy=true}
    changed.add(s);
   }
  }
- return {mesh,treatedAt,cleanAt,show,overview,reset,snapshot,restore};
+ return {mesh,treatedAt,visibleMark,cleanAt,show,overview,reset,snapshot,restore};
 }

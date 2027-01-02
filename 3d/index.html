@@ -140,13 +140,19 @@ aside{gap:clamp(8px,1.65vh,22px)}
 #magickAd svg{stroke:#e6baff}
 #magickAd h3{color:#f7e6ff}
 #shelf #productLock{color:var(--gold);font-weight:650}
-#soap.on{color:#a2f4d7}
+#soap.on,#changeCleaner{color:var(--foam)}
+#version{position:absolute;z-index:2;pointer-events:none;bottom:4px;left:50%;transform:translateX(-50%);font:600 11px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;letter-spacing:.04em;color:#eef7f1;background:#0b1915c9;padding:1px 8px;border-radius:4px}
+#shelf #foams{margin:4px 0 0}
+#shelf .solution svg{stroke:var(--accent)}
+#shelf .solution{border-left:3px solid var(--accent)}
+#shelf .solution b{color:#f7e6be}
+#shelf #foamInfo{margin:0;font-size:13px}
 #lower #tool[data-fluid="FOAM"],#lower #tool[data-fluid="WATER"]{text-shadow:none;font-weight:750;color:#0b2530;box-shadow:0 2px 9px #0004}
 #lower #tool[data-fluid="WATER"]{background:#8cddff}
-#lower #tool[data-fluid="FOAM"]{background:#8fffc0;color:#092d21}
+#lower #tool[data-fluid="FOAM"]{background:var(--foam);color:#092d21}
 @media(max-height:770px){#shelf article{padding:8px;gap:10px}#shelf{gap:6px;margin-top:10px}#shelf p{font-size:13px}#shopMessage{margin:8px 0}}
 @media(max-height:625px){#shelf h3{font-size:15px}#shelf article{padding-block:5px}#shelf p{font-size:12px;margin:0}#shop{padding-block:12px}#shopMessage{margin:5px 0}#resume{padding:8px}}
-#foamGauge{color:#aaffd2;margin-top:10px}
+#foamGauge{color:var(--foam);margin-top:10px}
 #foamGauge.low{color:#ffbe7f}
 #foamMeter{background:currentColor}
 #saveGames{color:#d5eee1}
@@ -221,7 +227,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 }
 #trigger>*{pointer-events:none}
 #trigger svg{width:35%;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
-#trigger[data-mode="Foam"]{--rim:#9bffcd}
+#trigger[data-mode="Foam"]{--rim:var(--foam)}
 #trigger[data-mode="Scrape"]{--rim:var(--gold)}
 #trigger[data-mode="Stop"]{--rim:#ffb690}
 #trigger.active{background:var(--rim);color:#10231d}
@@ -245,6 +251,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <div class="line"><span id="action">Spray</span><kbd>Click / Space</kbd></div>
 <button id="swap"><span>Scraper</span><kbd>E</kbd></button>
 <button id="soap" aria-pressed="false" hidden><span>Detergent</span><kbd>T</kbd></button>
+<button id="changeCleaner" hidden><span>Change foam</span><kbd>C</kbd></button>
 <button id="magickSwitch" aria-pressed="false" hidden><span>Stain-Away</span><kbd>M</kbd></button>
 <button id="nozzleMode" hidden><span>Nozzle</span><kbd>N</kbd></button>
 <button id="lock" aria-pressed="false" hidden><span>Lock spray</span><kbd>L</kbd></button>
@@ -273,7 +280,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <div><small id="number">Job 01 &nbsp; / &nbsp; 4 m²</small><h1 id="title">Ortiz Bodega</h1><span id="surface">Sidewalk</span></div>
 <div id="bill"><button id="invoice"><kbd>I</kbd> Send invoice</button></div>
 <div id="tank"><div class="stats"><span id="kind">Backpack</span><b id="remaining">100%</b></div><div class="track"><i id="water"></i></div>
-<div id="foamGauge" hidden><div class="stats"><span>Detergent</span><b id="foamRemaining"></b></div><div class="track"><i id="foamMeter"></i></div></div>
+<div id="foamGauge" hidden><div class="stats"><span id="foamName">Eco Detergent</span><b id="foamRemaining"></b></div><div class="track"><i id="foamMeter"></i></div></div>
 <div id="magickGauge" hidden><div class="stats"><span>Stain-Away</span><b id="magickRemaining"></b></div><div class="track"><i id="magickMeter"></i></div></div></div>
 </header>
 <canvas id="overview" hidden width="488" height="348"></canvas>
@@ -287,6 +294,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="gum">5 pieces of gum</span></div>
+<div id="version">Version 0.1.0</div>
 </main>
 <dialog id="saves" aria-labelledby="savesTitle">
 <small>Pressure Washing Tycoon · 3D</small><h2 id="savesTitle">Save / Load</h2>
@@ -305,8 +313,9 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="M3 12h6l5-4h11q4 0 4 4v3H8l-5-1ZM23 15l4 11h-6l-4-11m-6 0 2 5h5M3 10v6"/></svg></div><div><h3>Power sprayer <span id="sprayerLevel"></span></h3><p id="sprayerInfo"></p></div><button id="sprayer" data-part="sprayer"></button></article>
 <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="m14 11 5 1 5 5v5l-3 3h-5l-5-5-1-5ZM17 11l-5-5-6 6 5 5m9 7 4 4 4-4-4-4M9 3 8 1M3 9 1 8M5 5 2 2"/></svg></div><div><h3>Adjustable nozzle <span id="nozzleLevel"></span></h3><p id="nozzleInfo"></p></div><button id="nozzle" data-part="nozzle"></button></article>
 <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="M29 24H14a11 11 0 1 1 11-11c0 4-4 7-8 7h-3a7 7 0 1 1 7-7c0 2-2 3-4 3h-3a3 3 0 1 1 3-3m8 8v6h5v-6z"/></svg></div><div><h3>Garden hose <span id="hoseLevel"></span></h3><p id="hoseInfo"></p></div><button id="hose" data-part="hose"></button></article>
- <p id="productLock" hidden>Cleaning products unlock after your first paid job.</p>
- <article><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 3h8v4H8zM9 7v3l-4 5v12a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V13l-4-4h-8V7M18 12h4l2 3v3h-6zM10 25c-1-6 3-7 7-7 0 4-1 8-7 7zm-1 1 5-5"/></svg></div><div><h3>Eco-friendly Detergent <span id="detergentLevel"></span></h3><p>T for foam or water · 3 m reach · 30 seconds. Full refill <b id="refillPrice">$25</b>. Each refill doubles the rate, including partial refills.</p></div><button id="detergent" data-part="detergent" disabled>Reload to update</button></article>
+ <small id="foams">Cleaning products</small>
+ <p id="productLock" hidden>Unlock after your first paid job.</p>
+ <p id="foamInfo">Press T for foam or water. C changes bottles. Rinse within 3 m. Each bottle lasts 30 seconds. Refilling doubles that product’s next refill price.</p>
  <article id="magickAd"><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 3h14v4h-6l-1 5 4 5v12H3V18l4-7V7H4zM6 20h6M6 24h6M18 17q6 0 6-8 0 8 6 8-6 0-6 8 0-8-6-8ZM22 4h6m-3-3v6"/></svg></div><div><h3>Billy Bob’s Magick Stain-Away <span id="magickLevel"></span></h3><p>M to select · Stains vanish on contact. No rinse. 10 seconds per $1,000 bottle.</p></div><button id="magick" disabled>Reload to update</button></article>
  <article><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="17" rx="13" ry="7"/><path d="M3 17v4c0 4 6 7 13 7s13-3 13-7v-4M11 17V9c0-4 10-4 10 0v8c0 3-10 3-10 0ZM11 9c0 3 10 3 10 0M14 15h4"/></svg></div><div><h3>Automatic washing robot <span id="robotLevel"></span></h3><p id="robotInfo"></p></div><button id="robot" data-part="robot" disabled>Reload to update</button></article>
  <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="M4 21V9l4-6 4 6v12zm16 0V9l4-6 4 6v12ZM8 24v5m16-5v5M12 10h8v9h-8Z"/></svg></div><div><h3>Jet pack <span id="packLevel"></span></h3><p id="packInfo"></p></div><button id="pack" data-part="pack"></button></article>
@@ -330,6 +339,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div class="line">Prestige change<b id="change"></b></div><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=1653ef2"></script>
+<script type="module" src="./game.js?v=0.1.0"></script>
 </body>
 </html>
