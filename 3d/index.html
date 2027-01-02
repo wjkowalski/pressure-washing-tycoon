@@ -376,6 +376,24 @@ aside{gap:clamp(8px,1.65vh,22px)}
  #ratings{grid-column:2;grid-row:1/4;padding:0;border:0;margin:0}
  #reviewList{max-height:none}.tipTag{white-space:normal}
 }
+#robotPanel{width:470px;padding:clamp(18px,3vw,28px)}
+#robotPanel h2{margin:4px 0 10px}
+#robotPanel .line button{width:auto;padding:9px 14px;background:#ffffff12;color:white}
+#robotPanel .line button:hover{background:#ffffff24}
+#robotPanel p{font-size:14px;margin:6px 0 14px}
+#robotState{color:#aaffd2;font-size:15px}
+#robotPanel fieldset{border:0;border-top:1px solid var(--edge);margin:18px 0 14px;padding:14px 0 0;display:grid;gap:7px}
+#robotPanel label{cursor:pointer;background:#203932;border:1px solid var(--edge);padding:11px;border-radius:9px;display:flex;align-items:center;gap:12px}
+#robotPanel label:has(:checked){border-color:var(--gold);background:#2b463b}
+#robotPanel label:has(:focus-visible){outline:2px solid var(--blue)}
+#robotPanel input[type=radio]{accent-color:var(--gold);width:17px;height:17px;margin:0}
+#robotPanel label b{display:block;font-size:16px;color:white}
+#robotPanel label span{color:#c6d9d3}
+#robotText{display:block;width:100%;font:inherit;font-size:16px;color:white;padding:12px;border-radius:8px;border:1px solid #75978a;background:#0c1c17;user-select:text;text-transform:uppercase}
+#robotText::placeholder{text-transform:none}
+#robotError{color:#ffb79f}
+#robotPanel #robotError:empty{display:none}
+#robotPanel #upgradeRobot{padding:5px 0;font-size:14px;color:var(--gold);background:transparent}
 </style>
 </head>
 <body>
@@ -398,7 +416,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <button id="nozzleMode" hidden><span>Nozzle</span><kbd>N</kbd></button>
 <button id="lock" aria-pressed="false" hidden><span>Lock spray</span><kbd>L</kbd></button>
 <button id="refill"><span>Refill tank</span><kbd>R</kbd></button>
-<button id="toggleRobot" hidden><span>Pause robot</span><kbd>P</kbd></button>
+<button id="toggleRobot" hidden><span>Robot</span><kbd>P</kbd></button>
 <button id="fly" hidden><span>Jet pack</span><kbd>T</kbd></button>
 <button id="inspect"><span>Find dirt</span><kbd>Hold H</kbd></button>
 </div>
@@ -438,8 +456,27 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="dirtPanel"><b id="gum"></b><button id="recommendation" type="button" disabled></button></span></div>
-<div id="version">Version 0.1.15</div>
+<div id="version">Version 0.1.16</div>
 </main>
+<dialog id="robotPanel" aria-labelledby="robotTitle">
+ <div class="line"><small id="robotLevelName"></small><button id="closeRobot" autofocus>Close</button></div>
+ <h2 id="robotTitle">Washing robot</h2>
+ <div class="line"><span id="robotStats"></span><button id="upgradeRobot">Upgrades</button></div>
+ <div class="line"><b id="robotState"></b><button id="pauseRobot">Pause</button></div>
+ <form id="robotForm">
+  <fieldset>
+   <label><input type="radio" name="program" value="rows"><span><b>Neat rows</b>Wash in parallel passes around obstacles.</span></label>
+   <label><input type="radio" name="program" value="random"><span><b>Random</b>Turn in different directions until paused.</span></label>
+   <label><input type="radio" name="program" value="words"><span><b>Write words</b>Trace letters in the grime, then stop.</span></label>
+  </fieldset>
+  <div id="robotWriting" hidden>
+   <input id="robotText" aria-label="Words to write" maxlength="32" autocomplete="off" placeholder="Type a word or phrase">
+   <p>Use letters A–Z, numbers and spaces. The robot finds an open patch of grime.</p>
+  </div>
+  <p id="robotError" role="status"></p>
+  <button>Run program</button>
+ </form>
+</dialog>
 <dialog id="saves" aria-labelledby="savesTitle">
 <small>Pressure Washing Tycoon · 3D</small><h2 id="savesTitle">Save / Load</h2>
 <p>Keep your business and your exact washing progress in this browser.</p>
@@ -539,6 +576,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=0.1.15"></script>
+<script type="module" src="./game.js?v=0.1.16"></script>
 </body>
 </html>

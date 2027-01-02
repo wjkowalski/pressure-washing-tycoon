@@ -6,6 +6,8 @@
 
 In the 3D game, buy the adjustable nozzle and press **N** or select the nozzle on screen to cycle through Round, Focused jet, Wide fan, Mister and Pinpoint. Mister spreads a fine spray over a wide area. Pinpoint concentrates pressure in the joints between bricks and stays narrow as you upgrade.
 
+On ground jobs, click the washing robot or press **P** to program it, pause it or resume it. **Neat rows** follows parallel passes. **Random** changes direction as it goes. **Write words** washes a short message into a patch of grime and stops. Use letters, numbers and spaces. Longer messages need more space. Select **Upgrades** to increase speed and cleaning width together. **R** still refills the tank or connects the hose.
+
 Open **Save / Load** to see your saved games. Click a name to select it for an update or click **Load** beside it to resume. Saves stay in this browser.
 
 The [public 3D leaderboard](https://wjkowalski.github.io/pressure-washing-tycoon/3d/#scores) ranks the best 100 nicknames by prestige, then by the number of distinct paid jobs. After a paid job, choose a public nickname and click **Post score**. Scores are self-reported. Only the nickname, prestige and job count are submitted. No sign-in is required.

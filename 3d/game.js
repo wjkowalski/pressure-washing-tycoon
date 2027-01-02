@@ -1,10 +1,11 @@
-import {openScores} from './leaderboard.js?v=0.1.15';
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.15';
-import {scatterDebris} from './debris.js?v=0.1.15';
-import {floorBand} from './campaign.js?v=0.1.15';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.15';
-import {landmark} from './locations.js?v=0.1.15';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.15';
+import {randomRun,lettering} from './robot.js?v=0.1.16';
+import {openScores} from './leaderboard.js?v=0.1.16';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.16';
+import {scatterDebris} from './debris.js?v=0.1.16';
+import {floorBand} from './campaign.js?v=0.1.16';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.16';
+import {landmark} from './locations.js?v=0.1.16';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.16';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -786,13 +787,14 @@ function treatedAt(x,y){
 function treatedTarget(point){
  return treatedAt(Math.floor((point.x-xmin)*ppm),Math.floor((point.z-zmin)*ppm));
 }
-function wash(hit,dt,now,brush=0){
- const foamPass=!brush&&soaping,instant=!brush&&magick;
+function wash(hit,dt,now,brush=0,stroke=null){
+ // A narrow writing pass cuts a continuous, clean stroke even at low frame rates.
+ const foamPass=!brush&&soaping,instant=!!stroke||!brush&&magick;
  const {fine,pinpoint}=brush?patterns[0]:patterns[mode];
  const joints=pinpoint&&site.material==='brick'&&!foamPass;
- const offset=pinpoint ? .5 : 0;
+ const offset=pinpoint||stroke ? .5 : 0;
  const product=cleaners[ledger.cleaner].code;
- const a=!brush&&lastHit&&lastHit.distanceTo(hit)<.52?lastHit:hit,b=hit;
+ const a=stroke||(!brush&&lastHit&&lastHit.distanceTo(hit)<.52?lastHit:hit),b=hit;
  const u=(a.x-xmin)*ppm,o=(a.z-zmin)*ppm,end=(b.x-xmin)*ppm,bot=(b.z-zmin)*ppm;
  // Transform the sweep into nozzle space so a fan rotates with the player.
  const rx=(brush||nozzleWidth())*ppm,rz=(brush||nozzleDepth())*ppm,radius=Math.max(rx,rz);
@@ -1755,7 +1757,7 @@ function displayShop(message=''){
  }
  const nextBot=robots[Math.min(gear.robot+1,3)];
  $('robotInfo').textContent=(!gear.robot?'Washes ground jobs automatically. ':gear.robot<3?'Upgrade to ':'Maximum level · ')+
-  Math.round(nextBot.radius*200)+' cm passes at '+nextBot.speed+' m/s. '+(high?'Ground jobs only.':'P to pause.');
+  Math.round(nextBot.radius*200)+' cm passes at '+nextBot.speed+' m/s. '+(high?'Ground jobs only.':'P to program.');
  $('packInfo').textContent=lockedItem('pack')?ledger.completed.length+' of '+unlockJobs.pack+' different paid jobs completed.':gear.pack===3?'65 seconds of flight. Press T to fly.':'Press T to fly for '+[20,40,65][gear.pack]+' seconds. Glide down safely when fuel runs out.';
  $('specsInfo').textContent=lockedItem('specs')?ledger.completed.length+' of '+unlockJobs.specs+' different paid jobs · '+money(offer('specs')):gear.specs?'Equipped · Hold H for the map.':'Wear them on every job.';
  const boost=(value,step)=>'×'+value.toFixed(1)+' → ×'+(value+step).toFixed(1);
@@ -1796,9 +1798,9 @@ function buy(item){
  if(!stored){
   ledger=previousLedger;gear[item]=before;balances();
  }
- if(item==='robot'&&stored)setupRobot();
+ if(item==='robot'&&stored)setupRobot(bot&&bot.program!=='rows'?robotSave():{paused:!!bot?.paused});
  flight.fuel+=capacity()-oldCapacity;fuelUI();equipmentUI();updateAvailability();
- displayShop(item==='specs'?'Specs on · Dirt glows pink and gum glows gold. Hold H for the map.':item==='robot'?(high?'Robot ready for your next ground job.':'Robot ready · P to pause or resume. You handle gum and detergent.'):item==='pack'?'Jet pack fitted. Press T to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
+ displayShop(item==='specs'?'Specs on · Dirt glows pink and gum glows gold. Hold H for the map.':item==='robot'?(high?'Robot ready for your next ground job.':'Robot ready · Click it or press P to program it. You handle gum and detergent.'):item==='pack'?'Jet pack fitted. Press T to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
   item==='blower'?'Leaf Blower ready · G to equip. Hitting a pedestrian costs 0.25 prestige.':
   item==='magick'?'Stain-Away ready · M to select or switch back to water.':
   cleaners[item]?cleaners[item].name+' selected · F for foam or water. C to change cleaner.':
@@ -2041,14 +2043,17 @@ function buildRobot(){
  mist.rotation.x=-PI/2;
  return {body,head,light};
 }
+const robotPanel=$('robotPanel'),program=$('robotForm').elements.program;
+const robotText=$('robotText');
+const programNames={rows:'Neat rows',random:'Random',words:'Write words'};
 function robotUI(){
  const button=$('toggleRobot');
  button.hidden=!gear.robot;
  button.disabled=high;
- button.firstElementChild.textContent=high?'Ground only':!bot?'Robot':bot.index>=bot.route.length?'Run again':bot.paused?'Start robot':'Pause robot';
+ button.firstElementChild.textContent=high?'Ground only':'Robot';
  button.classList.toggle('on',!!bot&&!bot.paused);
  if(!robotModel||!bot)return;
- robotModel.head.visible=!bot.paused;
+ robotModel.head.visible=!bot.paused&&!bot.route[bot.index]?.dry;
  robotModel.light.color.setHex(bot.paused?0xff8b33:0x86fff4);
 }
 function setupRobot(saved){
@@ -2056,8 +2061,9 @@ function setupRobot(saved){
  if(robotModel)robotModel.body.visible=false;
  if(gear.robot&&!high){
   const {radius,speed}=robots[gear.robot];
-  const route=robotRoute(radius);
-  bot={...route[0],route,radius,speed,index:1,paused:false,yaw:0,...saved};
+  const route=saved?.route||robotRoute(radius);
+  bot={...route[0],route,radius,speed,index:1,paused:false,yaw:0,program:'rows',...saved};
+  if(bot.index>=route.length)bot.paused=true;
   robotModel??=buildRobot();
   const {body}=robotModel;
   body.visible=true;
@@ -2069,27 +2075,96 @@ function setupRobot(saved){
 }
 function robotSave(){
  if(!bot)return;
- const {x,z,index,paused,yaw}=bot;
- return {x,z,index,paused,yaw};
+ const {x,z,index,paused,yaw,program,text,pen,route}=bot;
+ // Rows are deterministic. Preserve random destinations and the original
+ // lettering path, since the partly washed ground has changed.
+ const saved={x,z,index,paused,yaw,program};
+ if(program!=='rows')Object.assign(saved,{route,text,pen});
+ return saved;
 }
-function toggleRobot(){
- if(!bot||finished)return;
- if(bot.index>=bot.route.length)setupRobot();
- else{bot.paused=!bot.paused;robotUI();lastView=''}
+function robotFields(){
+ const writing=program.value==='words';
+ $('robotWriting').hidden=!writing;
+ $('robotError').textContent='';
 }
-$('toggleRobot').onclick=toggleRobot;
+function openRobot(){
+ if(!bot||finished||robotPanel.open)return;
+ clearInput();
+ if(document.pointerLockElement===play)document.exitPointerLock();
+ const complete=bot.index>=bot.route.length;
+ $('robotLevelName').textContent='Robot · Level '+gear.robot;
+ $('robotStats').textContent=Math.round(bot.radius*200)+' cm wide · '+bot.speed+' m/s';
+ $('upgradeRobot').hidden=!offer('robot');
+ $('robotState').textContent=programNames[bot.program]+' · '+(complete?'Finished':bot.paused?'Paused':'Running');
+ $('pauseRobot').hidden=complete;
+ $('pauseRobot').textContent=bot.paused?'Resume':'Pause';
+ program.value=bot.program;robotText.value=bot.text||'';
+ robotFields();robotPanel.showModal();robotPanel.scrollTop=0;
+}
+$('toggleRobot').onclick=openRobot;
+robotText.oninput=()=>{$('robotError').textContent=''};
+$('closeRobot').onclick=()=>robotPanel.close();
+robotPanel.onclose=reviewBoard.onclose;
+$('pauseRobot').onclick=()=>{
+ bot.paused=!bot.paused;robotUI();lastView='';robotPanel.close();
+};
+$('upgradeRobot').onclick=()=>{
+ robotPanel.close();openShop();$('robot').closest('article').scrollIntoView({block:'center'});
+};
+$('robotForm').onchange=e=>{
+ if(e.target.name!=='program')return;
+ robotFields();if(program.value==='words')robotText.focus();
+};
+$('robotForm').onsubmit=e=>{
+ e.preventDefault();
+ if(program.value==='words'){
+  const text=robotText.value.trim().toUpperCase().replace(/ +/g,' ');
+  if(!/^[A-Z0-9 ]+$/.test(text)){
+   $('robotError').textContent='Enter a word using letters, numbers or spaces.';robotText.focus();return;
+  }
+  const path=lettering(site,text,ppm,(x,z)=>{
+   const i=Math.floor((x-xmin)*ppm),j=Math.floor((z-zmin)*ppm);
+   return large?sections.visibleMark(i,j)!=null:hardness[j*width+i]&&amount[j*width+i]<.5;
+  });
+  if(!path){
+   $('robotError').textContent='Not enough unwashed space. Try fewer letters or a larger dirty area.';return;
+  }
+  setupRobot({...path,program:'words',text});
+ }else if(program.value==='random'){
+  setupRobot({program:'random',route:randomRun(site,bot)});
+ }else setupRobot();
+ robotPanel.close();
+};
+function robotClicked(e){
+ if(!bot||e.button!==0)return false;
+ const rect=play.getBoundingClientRect();
+ const x=fp?0:(e.clientX-rect.left)*2/rect.width-1;
+ const y=fp?0:1-(e.clientY-rect.top)*2/rect.height;
+ const pick=new T.Raycaster();
+ pick.setFromCamera({x,y},renderedCamera);
+ const hit=pick.intersectObject(robotModel.body,true).find(h=>h.object.parent.visible);
+ if(!hit)return false;
+ pick.far=hit.distance;
+ return !pick.intersectObjects(hits,false).length;
+}
 function runRobot(dt,now){
  if(!bot||bot.paused||dt<=0||document.hidden)return;
  const target=bot.route[bot.index],dx=target.x-bot.x,dz=target.z-bot.z;
  const advance=Math.min(1,bot.speed*dt/Math.hypot(dx,dz));
- bot.x+=dx*advance;bot.z+=dz*advance;
  const {body,head}=robotModel;
+ const stroke=bot.pen&&!target.dry?body.position.clone():null;
+ bot.x+=dx*advance;bot.z+=dz*advance;
  const delta=Math.atan2(dx,dz)-bot.yaw;
  bot.yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,dt*10);
  body.rotation.y=bot.yaw;head.rotation.y+=dt*16;
  body.position.set(bot.x,floorAt(bot.x,bot.z)+.004,bot.z);
- wash(body.position,dt,now,bot.radius);
- if(advance===1&&++bot.index===bot.route.length){bot.paused=true;robotUI()}
+ if(!target.dry)wash(body.position,dt,now,bot.pen||bot.radius,stroke);
+ if(advance===1){
+  if(bot.program==='random'){bot.route=randomRun(site,bot);bot.index=1}
+  else bot.index++;
+  bot.paused=bot.index>=bot.route.length;
+  robotUI();
+ }
 }
 
 // Flight is in the same metre coordinates as the nozzle. On a facade the
@@ -2450,14 +2525,15 @@ function fallback(){say('Drag with the right mouse button to look around.',3)}
 document.addEventListener('pointerlockerror',fallback);
 play.oncontextmenu=e=>e.preventDefault();
 play.addEventListener('wheel',e=>{
- if(!started||finished||board.open||modal.open||shop.open||saves.open||reviewBoard.open||leaderboard.open||!e.deltaY)return;
+ if(!started||finished||board.open||modal.open||shop.open||saves.open||reviewBoard.open||leaderboard.open||robotPanel.open||!e.deltaY)return;
  e.preventDefault();
  const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?play.clientHeight:1);
  cam.zoom=clamp(cam.zoom*Math.exp(-clamp(pixels,-180,180)*.002),.5,2.5);
  cam.updateProjectionMatrix();focus=true;lastView='';
 },{passive:false});
 play.onpointerdown=e=>{
- if(!started||finished||board.open||modal.open||shop.open||saves.open||reviewBoard.open||leaderboard.open)return;
+ if(!started||finished||board.open||modal.open||shop.open||saves.open||reviewBoard.open||leaderboard.open||robotPanel.open)return;
+ if(robotClicked(e)){e.preventDefault();openRobot();return}
  if(e.pointerType==='touch'){
   if(aimFinger!==null)return;
   e.preventDefault();aimFinger=e.pointerId;
@@ -2487,14 +2563,14 @@ function release(e){
 play.onlostpointercapture=e=>{if(e.pointerId===aimFinger)release(e)};
 document.addEventListener('pointerup',release);document.addEventListener('mouseup',release);document.addEventListener('pointercancel',release);
 document.addEventListener('keydown',e=>{
- if(!started||saves.open||reviewBoard.open||leaderboard.open||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(!started||saves.open||reviewBoard.open||leaderboard.open||robotPanel.open||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.code==='Space'&&(e.target===ratingBadge||e.target===recommendation))return;
  if(e.code==='KeyB'&&(!modal.open||finished)){
   e.preventDefault();if(!e.repeat){if(shop.open)shop.close();else openShop()}return;
  }
  if(finished||modal.open||board.open||shop.open)return;
  if(e.code==='KeyG'){e.preventDefault();if(!e.repeat)toggleBlower();return}
- if(e.code==='KeyP'){e.preventDefault();if(!e.repeat)toggleRobot();return}
+ if(e.code==='KeyP'){e.preventDefault();if(!e.repeat)openRobot();return}
  if(e.code==='KeyC'){e.preventDefault();if(!e.repeat)changeCleaner();return}
  if(e.code==='KeyF'||e.code==='KeyM'){e.preventDefault();if(!e.repeat)toggleProduct(e.code==='KeyM');return}
  if(e.code==='KeyT'){e.preventDefault();if(!e.repeat)fly();return}
@@ -2633,9 +2709,10 @@ function update(dt,time){
  if($('status').textContent!==notice)$('status').textContent=notice;
 }
 const arrival=cam.clone(false);
+let renderedCamera=cam;
 function renderJob(){
  if(!large||focus||highlight||motorOn||locked||flight.mode!=='ground'){
-  cam.visible=true;gpu.render(scene,cam);return;
+  renderedCamera=cam;cam.visible=true;gpu.render(scene,cam);return;
  }
  // The preview uses a separate camera. The player's feet and nozzle stay put.
  const w=xmax-xmin,d=zmax-zmin,cx=(xmax+xmin)/2,cz=(zmax+zmin)/2;
@@ -2653,12 +2730,12 @@ function renderJob(){
   arrival.position.set(cx+.31*distance,Math.max(3.08,distance*.83),zmax+.484*distance);
   arrival.lookAt(cx,.04*distance,cz+.052*d);
  }
- gpu.render(scene,arrival);cam.visible=true;
+ renderedCamera=arrival;gpu.render(scene,arrival);cam.visible=true;
 }
 let lastView='';
 function frame(ms){
  const dt=clamp((ms-previous)/1000,0,.06);previous=ms;
- if(!modal.open&&!board.open&&!shop.open&&!saves.open&&!reviewBoard.open&&!leaderboard.open&&!finished){
+ if(!modal.open&&!board.open&&!shop.open&&!saves.open&&!reviewBoard.open&&!leaderboard.open&&!robotPanel.open&&!finished){
   const walking=stroll(dt);
   const active=(bot&&!bot.paused)||walking||flight.mode!=='ground'||usingTool()||stickX||stickY||keys.size||motorOn||filling||velocity>.001||workChanged||debris?.moving||specks.length||dirtVision()!==lastVision;
   const viewKey=[player.yaw,player.pitch,play.width,play.height,scraping,blowing,focus].join(',');
