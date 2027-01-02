@@ -1,4 +1,4 @@
-import {floorBand} from './campaign.js?v=0.1.19';
+import {floorBand} from './campaign.js?v=0.1.20';
 
 // Pairs of crossings delimit the washable parts of a horizontal pass.
 export function rowCuts(site,z){
@@ -13,34 +13,55 @@ export function rowCuts(site,z){
  return cuts.sort((a,b)=>a-b);
 }
 
-export function outsideIn(site,radius,index){
+export function spiralRoute(site,radius,index,insideOut){
  const [left,right,top,bottom]=site.bounds;
- const cols=Math.ceil((right-left)/radius),rows=Math.ceil((bottom-top)/radius);
+ // Odd dimensions put a cell exactly at the centre for Inside Out.
+ const cells=length=>{
+  const n=Math.ceil(length/radius);
+  return insideOut&&n%2===0?n+1:n;
+ };
+ const cols=cells(right-left),rows=cells(bottom-top);
  const dx=(right-left)/cols,dz=(bottom-top)/rows,stride=cols+2;
  // A one-cell border keeps all four neighbours in bounds. 0 is outside,
  // 1 is unvisited paving and 2 is a pass already made.
  const grid=new Uint8Array(stride*(rows+2));
- const column=x=>Math.ceil((x-left)/dx-.5)+1;
- let remaining=0;
+ const column=x=>{
+  // Preserve existing Outside in waypoint indices. For the new grid,
+  // compare centres in world coordinates when a slope hits a cell exactly.
+  if(!insideOut)return Math.ceil((x-left)/dx-.5)+1;
+  const i=Math.floor((x-left)/dx);
+  return i+(left+(i+.5)*dx<x?2:1);
+ };
+ const cx=(cols+1)/2,cz=(rows+1)/2;
+ let remaining=0,centre,best=Infinity;
  for(let j=1;j<=rows;j++){
   const cuts=rowCuts(site,top+(j-.5)*dz);
   for(let i=0;i<cuts.length;i+=2){
    const a=column(cuts[i]),b=column(cuts[i+1]);
    grid.fill(1,j*stride+a,j*stride+b);
    remaining+=b-a;
+   // The centre may be in a planter or outside a curved path.
+   if(insideOut&&a<b){
+    const x=Math.max(a,Math.min(cx,b-1));
+    const distance=((x-cx)*dx)**2+((j-cz)*dz)**2;
+    if(distance<best){best=distance;centre=j*stride+x}
+   }
   }
  }
  if(!remaining)return [];
  const dirs=[1,stride,-1,-stride];
- let at=index%2?grid.indexOf(1):grid.lastIndexOf(1);
- let heading=index%2?0:2;
- if(index%4>=2){
-  while(grid[at+dirs[heading]])at+=dirs[heading];
-  heading=(heading+1)%4;
+ let at=centre,heading=index%4;
+ if(!insideOut){
+  at=index%2?grid.indexOf(1):grid.lastIndexOf(1);
+  heading=index%2?0:2;
+  if(index%4>=2){
+   while(grid[at+dirs[heading]])at+=dirs[heading];
+   heading=(heading+1)%4;
+  }
  }
  // Keep only bends, even on the largest jobs.
  const path=[at];
- let previous=0;
+ let previous=0,side=3;
  function move(next){
   const delta=next-at;
   if(previous===delta)path[path.length-1]=next;
@@ -49,11 +70,14 @@ export function outsideIn(site,radius,index){
  }
  while(--remaining>0){
   grid[at]=2;
-  // Keep the outer edge on the left. Each finished lap becomes the
-  // boundary of the next, smaller one.
-  let turn=(heading+3)%4;
+  // Follow the last lap, initially turning left (3). When an outward
+  // spiral meets a wall, switch sides to sweep the remaining ends.
+  let turn=(heading+side)%4;
   if(grid[at+dirs[turn]]!==1)turn=heading;
-  if(grid[at+dirs[turn]]!==1)turn=(heading+1)%4;
+  if(grid[at+dirs[turn]]!==1){
+   turn=(heading+4-side)%4;
+   if(insideOut)side=4-side;
+  }
   if(grid[at+dirs[turn]]===1){
    heading=turn;move(at+dirs[turn]);continue;
   }
@@ -75,6 +99,7 @@ export function outsideIn(site,radius,index){
   if(!next)break;
   for(const p of back.reverse())move(p);
   move(next);
+  if(insideOut&&grid[at+dirs[(heading+side)%4]]!==1)side=4-side;
  }
  return path.map(p=>({x:left+(p%stride-.5)*dx,z:top+(Math.floor(p/stride)-.5)*dz}));
 }

@@ -1,11 +1,11 @@
-import {randomRun,lettering,rowCuts,outsideIn} from './robot.js?v=0.1.19';
-import {openScores} from './leaderboard.js?v=0.1.19';
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.19';
-import {scatterDebris} from './debris.js?v=0.1.19';
-import {floorBand} from './campaign.js?v=0.1.19';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.19';
-import {landmark} from './locations.js?v=0.1.19';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.19';
+import {randomRun,lettering,rowCuts,spiralRoute} from './robot.js?v=0.1.20';
+import {openScores} from './leaderboard.js?v=0.1.20';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.20';
+import {scatterDebris} from './debris.js?v=0.1.20';
+import {floorBand} from './campaign.js?v=0.1.20';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.20';
+import {landmark} from './locations.js?v=0.1.20';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.20';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1852,7 +1852,7 @@ function buy(item){
  }else if(robotUpgrade(item)&&bots[target]){
   const bot=bots[target];
   if(item==='robotSpeed')bot.speed=robotSpeeds[itemLevel(item)];
-  else setupRobot(target,bot.program==='rows'||bot.program==='outside'?{program:bot.program,paused:bot.paused}:robotSave(bot));
+  else setupRobot(target,bot.program==='rows'||isSpiral(bot.program)?{program:bot.program,paused:bot.paused}:robotSave(bot));
  }
  flight.fuel+=capacity()-oldCapacity;fuelUI();equipmentUI();updateAvailability();
  const name='Robot '+(selectedRobot+1);
@@ -2103,7 +2103,8 @@ function buildRobot(index){
 }
 const robotPanel=$('robotPanel'),program=$('robotForm').elements.program;
 const robotText=$('robotText');
-const programNames={rows:'Neat rows',outside:'Outside in',random:'Random',words:'Write words'};
+const programNames={rows:'Neat rows',outside:'Outside in',inside:'Inside Out',random:'Random',words:'Write words'};
+const isSpiral=program=>program==='outside'||program==='inside';
 function robotUI(){
  const button=$('toggleRobot');
  button.hidden=!ledger.robots.length;
@@ -2118,7 +2119,7 @@ function robotUI(){
 function setupRobot(index,saved){
  const {robotSize,robotSpeed}=ledger.robots[index];
  const radius=robotWidths[robotSize]/200,speed=robotSpeeds[robotSpeed];
- const route=saved?.route||(saved?.program==='outside'?outsideIn(site,radius,index):robotRoute(radius,index));
+ const route=saved?.route||(isSpiral(saved?.program)?spiralRoute(site,radius,index,saved.program==='inside'):robotRoute(radius,index));
  const model=bots[index]?.model||buildRobot(index);
  const bot={...route[0],route,radius,speed,index:1,paused:false,yaw:0,program:'rows',...saved,model};
  bots[index]=bot;
@@ -2131,7 +2132,7 @@ function setupRobot(index,saved){
 }
 function robotSave(bot){
  const {x,z,index,paused,yaw,program,text,pen,route,lastWash}=bot;
- // Rows and outside-in passes are deterministic. Preserve random destinations and the original
+ // Rows and spirals are deterministic. Preserve random destinations and the original
  // lettering path, since the partly washed ground has changed.
  const saved={x,z,index,paused,yaw,program,lastWash};
  if(program==='random'||program==='words')Object.assign(saved,{route,text,pen});
