@@ -281,6 +281,54 @@ aside{gap:clamp(8px,1.65vh,22px)}
 #invoiceIssues .report span{margin-top:2px}
 #invoiceIssues .line{font-size:14px;color:#deebe4}
 @media(max-height:610px),(max-width:650px){#offers,#history{max-height:44dvh}#complaints{padding:7px 9px;gap:4px 10px;font-size:13px}}
+#boardTop,#boardTop .line{flex-wrap:wrap;gap:7px}
+#boardTop #boardReviews,.stars,#receiptStars{color:var(--gold)}
+#receiptReview{background:#224239;border:1px solid #97e4c234;text-align:left;color:#b7ebd5;font-size:14px;padding:9px 12px}
+#receiptReview:hover,#receiptReview:focus-visible{border-color:var(--gold)}
+#receiptStars,.stars{letter-spacing:1.5px;font-size:17px;white-space:nowrap}
+#receiptQuote{display:block;margin-top:4px;font-weight:500;color:#eef6f2}
+#receipt #tip{color:#9ee4bd}
+#reviewBoard{width:850px;max-height:92dvh;padding:clamp(14px,3vw,28px)}
+#reviewTitle{margin:0}
+#reviewBoard button{width:auto;padding:8px 14px}
+#closeReviews,#allReviews,.cancelReply{background:#ffffff13;color:#fff}
+.reviewLayout{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(15px,3vw,30px);margin-top:18px;border-top:1px solid var(--edge);padding-top:18px}
+.reviewSummary{color:var(--gold)}
+#meanScore{font-size:38px;line-height:1.1;letter-spacing:-1px}
+#reviewCount,.reviewSummary .line{color:#c8d9d1}
+#ratings{margin:12px 0;border-bottom:1px solid var(--edge);padding-bottom:10px}
+#reviewBoard .ratingRow{display:grid;width:100%;grid-template-columns:42px 1fr 32px;gap:5px;padding:6px 4px;color:#e4ece8;font-weight:500;background:none;text-align:left}
+#reviewBoard .ratingRow[aria-pressed=true],#reviewBoard .ratingRow:enabled:hover{background:#ffffff10;color:var(--gold)}
+.ratingTrack{height:9px;border-radius:3px;background:#ffffff20;overflow:hidden}
+.ratingTrack i{display:block;height:100%;background:var(--gold)}
+.ratingRow b{text-align:right}
+#tipsTotal{color:#9ee4bd;font-size:17px}
+#reviewHeading{font-size:17px;margin:5px 0}
+#reviewBoard #allReviews{padding:6px 10px}
+#reviewList{max-height:calc(90dvh - 200px);overflow-y:auto;overscroll-behavior:contain;margin-top:10px;scrollbar-width:thin}
+.reviewCard{padding:16px;background:#1e352e;border-radius:12px;border:1px solid var(--edge);font-size:15px}
+.reviewCard+.reviewCard{margin-top:10px}
+.reviewBy,.reviewCard h4,.reviewActions{display:flex;align-items:center;gap:10px}
+.reviewAvatar{display:grid;place-items:center;border-radius:50%;width:36px;height:36px;flex-shrink:0;background:#b5e4d1;color:#173b31;font-weight:750;font-size:13px}
+.reviewSite{display:block;color:#b9cfc5;font-size:13px}
+.tipTag{margin-left:auto;color:#a9eac2;background:#a9eac210;padding:4px 8px;border-radius:6px;font-size:13px;white-space:nowrap}
+.reviewCard h4{margin:12px 0 5px;flex-wrap:wrap;gap:4px 10px}
+.reviewCard p,.emptyReviews{margin:0;line-height:1.45;font-size:15px}
+#reviewBoard .replyLink{background:none;color:var(--blue);font-size:14px;padding:10px 0 0}
+#reviewBoard .replyLink:hover{text-decoration:underline}
+.ownerReply{border-left:2px solid #7dbca3;margin:12px 0 0 10px;padding-left:12px}
+.ownerReply strong,.replyEditor label{font-size:13px;color:#b6e5cf}
+.ownerReply p{overflow-wrap:anywhere;white-space:pre-wrap;margin-top:4px}
+.replyEditor{margin-top:12px}
+.replyEditor textarea{display:block;resize:vertical;width:100%;background:#11211d;border:1px solid #75978a;border-radius:7px;color:#fff;font:inherit;font-size:16px;user-select:text;-webkit-user-select:text;padding:10px;margin:4px 0 8px}
+.reviewError{color:#ffb79f}
+.reviewActions{justify-content:flex-end}
+@media(max-width:710px){
+ .reviewLayout{grid-template-columns:minmax(0,1fr)}
+ .reviewSummary{display:grid;align-items:center;gap:6px 16px;grid-template-columns:1fr 1fr}
+ #ratings{grid-column:2;grid-row:1/4;padding:0;border:0;margin:0}
+ #reviewList{max-height:none}.tipTag{white-space:normal}
+}
 </style>
 </head>
 <body>
@@ -342,7 +390,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="gum">5 pieces of gum</span></div>
-<div id="version">Version 0.1.3</div>
+<div id="version">Version 0.1.4</div>
 </main>
 <dialog id="saves" aria-labelledby="savesTitle">
 <small>Pressure Washing Tycoon · 3D</small><h2 id="savesTitle">Save / Load</h2>
@@ -390,7 +438,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
  <circle cx="24" cy="22" r="15.5" fill="#473913" stroke="#ffcf5d"/>
  <path d="m24 9 3.7 8 9 .9-6.6 6.2 1.8 9-7.9-4.5-7.9 4.5 1.8-9-6.6-6.2 9-.9z" fill="#ffe698"/>
 </symbol></svg>
-<dialog id="board"><div id="boardTop"><div><h2>Job board</h2><b id="boardPrestige"></b></div><div class="line"><button data-store>Store</button><button id="boardSaves" data-saves>Save / Load</button><button id="back">Back to job</button></div></div>
+<dialog id="board"><div id="boardTop"><div><h2>Job board</h2><b id="boardPrestige"></b></div><div class="line"><button id="boardReviews">★ Reviews</button><button data-store>Store</button><button id="boardSaves" data-saves>Save / Load</button><button id="back">Back to job</button></div></div>
 <section id="awards" aria-label="Achievements">
  <svg aria-hidden="true"><use href="#goldMedal"/></svg>
  <div class="awardCopy"><h3>Achievements · <b id="awardTotal"></b></h3>
@@ -406,11 +454,28 @@ aside{gap:clamp(8px,1.65vh,22px)}
  <div id="historyList"></div>
 </section>
 <p id="warning"></p><div id="offers"></div></dialog>
-<dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div id="invoiceIssues" hidden></div><div class="line">Net prestige<b id="change"></b></div>
+<dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div id="tipLine" class="line" hidden>Customer tip<b id="tip"></b></div><div id="invoiceIssues" hidden></div><div class="line">Net prestige<b id="change"></b></div>
 <div id="awardResult" hidden><svg aria-hidden="true"><use href="#goldMedal"/></svg>
-<div><div id="awardTitle"></div><div id="awardDetails"></div></div></div><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
+<div><div id="awardTitle"></div><div id="awardDetails"></div></div></div><button id="receiptReview" hidden>
+ <span class="line"><span role="img" id="receiptStars"></span><span>Read &amp; reply ›</span></span>
+ <span id="receiptQuote"></span>
+</button><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
+<dialog id="reviewBoard" aria-labelledby="reviewTitle">
+ <div class="line"><h2 id="reviewTitle">Customer reviews</h2><button id="closeReviews" autofocus>Close</button></div>
+ <div class="reviewLayout">
+  <section class="reviewSummary" aria-label="Review summary">
+   <div><b id="meanScore"></b> ★ out of 5</div><span id="reviewCount"></span>
+   <div id="ratings" aria-label="Filter by rating"></div>
+   <div class="line">Tips earned <b id="tipsTotal"></b></div>
+  </section>
+  <section aria-labelledby="reviewHeading">
+   <div class="line"><h3 id="reviewHeading"></h3><button id="allReviews">Show all</button></div>
+   <div id="reviewList"></div>
+  </section>
+ </div>
+</dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=0.1.3"></script>
+<script type="module" src="./game.js?v=0.1.4"></script>
 </body>
 </html>

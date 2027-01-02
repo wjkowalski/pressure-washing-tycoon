@@ -1,8 +1,9 @@
-import {scatterDebris} from './debris.js?v=0.1.3';
-import {floorBand} from './campaign.js?v=0.1.3';
-import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.3';
-import {landmark} from './locations.js?v=0.1.3';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.3';
+import {customerReview,starText,openReviews} from './reviews.js?v=0.1.4';
+import {scatterDebris} from './debris.js?v=0.1.4';
+import {floorBand} from './campaign.js?v=0.1.4';
+import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.4';
+import {landmark} from './locations.js?v=0.1.4';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.4';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1380,8 +1381,11 @@ function invoice(){
   ledger.blowerJobs=ledger.blowerJobs.filter(n=>n!==id);
  }
  recordAchievement();
+ const review=customerReview(site,receipt,left,ledger.reviews);
+ receipt.reviewIndex=ledger.reviews.length;
+ ledger.reviews.push(review);
  if(receipt.paid&&!ledger.completed.includes(site.id))ledger.completed.push(site.id);
- ledger.cash+=receipt.paid;ledger.prestige+=receipt.change;
+ ledger.cash+=receipt.paid+review.tip;ledger.prestige+=receipt.change;
  saveLedger();showDialog(true);
 }
 function showReceipt(){
@@ -1390,6 +1394,15 @@ function showReceipt(){
  modal.querySelector('p').textContent='Invoice sent to '+site.client+'. '+(paid===0?'Too much dirt was left behind.':paid<charge?'The client deducted for missed dirt.':change<site.points*100?'Missed dirt reduced your prestige.':'');
  invoiceIssues();
  $('charge').textContent=money(charge);$('paid').textContent=money(paid);
+ const review=ledger.reviews[receipt.reviewIndex];
+ $('tipLine').hidden=!review?.tip;
+ $('receiptReview').hidden=!review;
+ if(review){
+  $('tip').textContent='+'+money(review.tip);
+  $('receiptStars').textContent=starText(review.stars);
+  $('receiptStars').setAttribute('aria-label',review.stars+' out of 5 stars');
+  $('receiptQuote').textContent=review.body;
+ }
  const net=receipt.net??change;
  $('change').textContent=(net>0?'+':'')+points(net);
  $('change').style.color=net<0?'#ff9b86':'';
@@ -1406,6 +1419,19 @@ function showReceipt(){
  $('summary').textContent='Balance '+money(ledger.cash)+'  ·  Prestige '+points(ledger.prestige)+(stored?'':' · Could not save in this browser.');
 }
 $('invoice').onclick=invoice;
+
+function saveReply(index,review,text){
+ readLedger();
+ const target=ledger.reviews[index];
+ if(!target||target.job!==review.job||target.body!==review.body||target.reply!==review.reply)return false;
+ const previous=target.reply;
+ target.reply=text;
+ saveLedger();
+ if(!stored)target.reply=previous;
+ return stored;
+}
+$('boardReviews').onclick=()=>openReviews(ledger.reviews,jobs,money,saveReply);
+$('receiptReview').onclick=()=>openReviews(ledger.reviews,jobs,money,saveReply,receipt.reviewIndex);
 
 
 // Named snapshots are separate from the automatic 3D business ledger.
@@ -1568,6 +1594,7 @@ function loadGear(){
  ledger.achievements??={};
  ledger.splashes??={};
  ledger.complaints??=[];
+ ledger.reviews??=[];
  ledger.streak??=0;
  // Keep the original foamLeft and refills fields for existing Eco owners.
  for(const [item,{stock,refills}] of Object.entries(cleaners)){
@@ -2333,7 +2360,7 @@ function release(e){
 play.onlostpointercapture=e=>{if(e.pointerId===aimFinger)release(e)};
 document.addEventListener('pointerup',release);document.addEventListener('mouseup',release);document.addEventListener('pointercancel',release);
 document.addEventListener('keydown',e=>{
- if(!started||saves.open||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(!started||saves.open||$('reviewBoard').open||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.code==='KeyB'&&(!modal.open||finished)){
   e.preventDefault();if(!e.repeat){if(shop.open)shop.close();else openShop()}return;
  }
