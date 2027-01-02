@@ -264,6 +264,23 @@ aside{gap:clamp(8px,1.65vh,22px)}
  #awards{margin-top:8px;padding-block:7px}#offers{max-height:55dvh}
  #modal{padding:19px}#modal p{margin-bottom:12px}#receipt{gap:6px;margin-bottom:12px}
 }
+#complaints{margin-top:9px;display:flex;align-items:center;flex-wrap:wrap;gap:6px 15px;padding:9px 13px;background:#233933;color:#dcf2e9;border:1px solid var(--edge);font-size:14px}
+#complaints:hover,#complaints[aria-expanded=true]{background:#304a41;border-color:#8caaa0}
+#complaints span{font-weight:500}
+#complaints strong{margin-left:auto;color:var(--blue);font-size:13px}
+#complaints.hasReports b,#complaints.hasReports span{color:#ffbc97}
+#history{max-height:clamp(120px,54dvh,620px);overflow:auto;overscroll-behavior:contain}
+#board p#historyInfo{margin:11px 0;font-size:13px;color:#d6ded9}
+#offers{max-height:min(55dvh,calc(91dvh - 270px))}
+#historyList,#invoiceIssues{display:grid;gap:6px}
+.report{padding:10px 12px;border:1px solid #efae782e;border-left:3px solid #ffab72;background:#342e25;border-radius:7px;font-size:14px;color:#ffe3cc;line-height:1.35}
+.report.person{border-left-color:#f2cf7f;background:#302f23;color:#ffe5a4}
+.report h4{margin:0;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px}
+.report span{display:block;color:#f1ebe2;margin-top:3px}
+#invoiceIssues .report{padding:7px 10px;font-size:13px}
+#invoiceIssues .report span{margin-top:2px}
+#invoiceIssues .line{font-size:14px;color:#deebe4}
+@media(max-height:610px),(max-width:650px){#offers,#history{max-height:44dvh}#complaints{padding:7px 9px;gap:4px 10px;font-size:13px}}
 </style>
 </head>
 <body>
@@ -325,7 +342,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="gum">5 pieces of gum</span></div>
-<div id="version">Version 0.1.2</div>
+<div id="version">Version 0.1.3</div>
 </main>
 <dialog id="saves" aria-labelledby="savesTitle">
 <small>Pressure Washing Tycoon · 3D</small><h2 id="savesTitle">Save / Load</h2>
@@ -344,7 +361,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="M3 12h6l5-4h11q4 0 4 4v3H8l-5-1ZM23 15l4 11h-6l-4-11m-6 0 2 5h5M3 10v6"/></svg></div><div><h3>Power sprayer <span id="sprayerLevel"></span></h3><p id="sprayerInfo"></p></div><button id="sprayer" data-part="sprayer"></button></article>
 <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="m14 11 5 1 5 5v5l-3 3h-5l-5-5-1-5ZM17 11l-5-5-6 6 5 5m9 7 4 4 4-4-4-4M9 3 8 1M3 9 1 8M5 5 2 2"/></svg></div><div><h3>Adjustable nozzle <span id="nozzleLevel"></span></h3><p id="nozzleInfo"></p></div><button id="nozzle" data-part="nozzle"></button></article>
 <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="M29 24H14a11 11 0 1 1 11-11c0 4-4 7-8 7h-3a7 7 0 1 1 7-7c0 2-2 3-4 3h-3a3 3 0 1 1 3-3m8 8v6h5v-6z"/></svg></div><div><h3>Garden hose <span id="hoseLevel"></span></h3><p id="hoseInfo"></p></div><button id="hose" data-part="hose"></button></article>
- <article><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 13V8h10l3 4M16 15l11 5 3 4-16-3M2 16a7 7 0 1 0 14 0 7 7 0 1 0-14 0ZM6 16h6m-3-3v6"/></svg></div><div><h3>Leaf Blower <span id="blowerLevel"></span></h3><p>G to equip. Quickly clears leaves and light trash. <b id="blowerWarning">Noise costs 0.25 prestige on first use per job.</b></p></div><button id="blower" disabled></button></article>
+ <article><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 13V8h10l3 4M16 15l11 5 3 4-16-3M2 16a7 7 0 1 0 14 0 7 7 0 1 0-14 0ZM6 16h6m-3-3v6"/></svg></div><div><h3>Leaf Blower <span id="blowerLevel"></span></h3><p>G to equip. Quickly clears leaves and light trash. <b id="blowerWarning">Noise triggers a Pedestrian Complaint on first use per job (−0.25 prestige).</b></p></div><button id="blower" disabled></button></article>
  <small id="foams">Cleaning products</small>
  <p id="productLock" hidden>Unlock after your first paid job.</p>
  <p id="foamInfo">Press T for foam or water. C changes bottles. Rinse within 3 m. Each bottle lasts 30 seconds. Refilling doubles that product’s next refill price.</p>
@@ -381,12 +398,19 @@ aside{gap:clamp(8px,1.65vh,22px)}
  <div class="record"><span>Current streak</span><b id="currentStreak"></b></div>
  <div class="record"><span>Best streak</span><b id="bestStreak"></b></div>
 </section>
+<button id="complaints" aria-expanded="false" aria-controls="history">
+ <b>Complaints</b><span id="customerTotal"></span><span id="pedestrianTotal"></span><strong id="historyAction">View history ›</strong>
+</button>
+<section id="history" aria-label="Complaint history" hidden>
+ <p id="historyInfo">Losses are measured against each job’s full prestige. Pedestrian complaints count immediately. Customers complain when more than 5% of the work is missed.</p>
+ <div id="historyList"></div>
+</section>
 <p id="warning"></p><div id="offers"></div></dialog>
-<dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div class="line">Net prestige<b id="change"></b></div>
+<dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div id="invoiceIssues" hidden></div><div class="line">Net prestige<b id="change"></b></div>
 <div id="awardResult" hidden><svg aria-hidden="true"><use href="#goldMedal"/></svg>
 <div><div id="awardTitle"></div><div id="awardDetails"></div></div></div><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=0.1.2"></script>
+<script type="module" src="./game.js?v=0.1.3"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
-import {scatterDebris} from './debris.js?v=0.1.2';
-import {floorBand} from './campaign.js?v=0.1.2';
-import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.2';
-import {landmark} from './locations.js?v=0.1.2';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.2';
+import {scatterDebris} from './debris.js?v=0.1.3';
+import {floorBand} from './campaign.js?v=0.1.3';
+import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.3';
+import {landmark} from './locations.js?v=0.1.3';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.3';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1183,8 +1183,82 @@ function setupBoard(){
   a.append(thumb.canvas,copy);$('offers').append(a);
  }
 }
+// Store only the job and the incident, with the same hundredths of prestige
+// used by the invoice. Opening a receipt or the history never charges again.
+const pedestrianCost=25;
+const complaintReason={
+ splash:'“You soaked me!”',
+ noise:'“That leaf blower is too loud!”'
+};
+function reportCard(report,history=false){
+ const job=jobs[(report.job??id)-1],customer=report.kind==='work';
+ const card=document.createElement('article'),heading=document.createElement('h4');
+ card.className='report'+(customer?'':' person');
+ heading.textContent=customer?'Customer Complaint':'Pedestrian Complaint'+(report.count>1?'s × '+report.count:'');
+ const loss=document.createElement('strong');
+ loss.textContent='−'+points(report.loss)+' prestige';
+ heading.append(loss);
+ const message=document.createElement('span');
+ const who=history?(customer?job.client+' · ':'')+job.name+' · ':'';
+ message.textContent=who+(customer?report.reason:complaintReason[report.kind]);
+ card.append(heading,message);
+ return card;
+}
+function setHistory(open){
+ $('history').hidden=!open;
+ $('offers').hidden=$('warning').hidden=open;
+ $('complaints').setAttribute('aria-expanded',String(open));
+ $('historyAction').textContent=open?'‹ Show jobs':'View history ›';
+ if(!open)return;
+ const list=$('historyList');
+ list.replaceChildren();
+ if(!ledger.complaints.length)list.textContent='No complaints filed.';
+ for(let i=ledger.complaints.length-1;i>=0;i--)list.append(reportCard(ledger.complaints[i],true));
+ $('history').scrollTop=0;
+}
+$('complaints').onclick=()=>setHistory($('history').hidden);
+function complaintTotals(){
+ const customers=ledger.complaints.filter(report=>report.kind==='work').length;
+ $('customerTotal').textContent='Customer · '+customers;
+ $('pedestrianTotal').textContent='Pedestrian · '+(ledger.complaints.length-customers);
+ $('complaints').classList.toggle('hasReports',!!ledger.complaints.length);
+}
+function invoiceIssues(){
+ const list=$('invoiceIssues');
+ list.replaceChildren();
+ list.hidden=!(receipt.customer||receipt.blowerUsed||receipt.splashes);
+ if(list.hidden)return;
+ const base=document.createElement('div');
+ base.className='line';
+ base.textContent=(receipt.customer?'Full job prestige':'Cleaning prestige')+'  +'+points(receipt.customer?site.points*100:receipt.change);
+ list.append(base);
+ if(receipt.customer)list.append(reportCard(receipt.customer));
+ if(receipt.blowerUsed)list.append(reportCard({kind:'noise',loss:pedestrianCost}));
+ if(receipt.splashes)list.append(reportCard({kind:'splash',count:receipt.splashes,loss:receipt.splashes*pedestrianCost}));
+}
+function filePedestrianComplaint(kind){
+ if(kind==='noise')ledger.blowerJobs.push(id);
+ else ledger.splashes[id]=(ledger.splashes[id]||0)+1;
+ ledger.complaints.push({job:id,kind,loss:pedestrianCost});
+ ledger.prestige-=pedestrianCost;
+ saveLedger();
+ complaint=3;
+ complaintNotice='Pedestrian Complaint · '+complaintReason[kind]+' · −'+points(pedestrianCost)+' prestige';
+}
+function fileCustomerComplaint(soil){
+ const missed=[];
+ if(soil>0)missed.push('dirt');
+ if(remainingGum())missed.push('gum');
+ if(debris?.remaining)missed.push(site.loose.toLowerCase());
+ const last=missed.pop(),items=missed.length?missed.join(', ')+' and '+last:last;
+ // The quality deduction in assess already covers this loss.
+ receipt.customer={job:id,kind:'work',reason:'“You left '+items+' behind.”',loss:site.points*100-receipt.change};
+ ledger.complaints.push(receipt.customer);
+}
+
 const bestStreak=()=>Math.max(0,...Object.values(ledger.achievements));
 function updateAvailability(){
+ complaintTotals();
  $('awardTotal').textContent=Object.keys(ledger.achievements).length+' / '+jobs.length;
  $('currentStreak').textContent=ledger.streak;
  $('bestStreak').textContent=bestStreak();
@@ -1205,7 +1279,7 @@ function updateAvailability(){
  }
 }
 function openBoard(){
- readLedger();updateAvailability();
+ readLedger();updateAvailability();setHistory(false);
  clearInput();if(document.pointerLockElement===play)document.exitPointerLock();
  if(modal.open)modal.close();
  $('warning').textContent=!finished&&(done>0||remainingGum()<gums.length||(debris&&debris.remaining<debris.count))?'Switching jobs clears your progress on this job.':'Gold shows the area to wash. Missed dirt costs prestige and can cost you the entire payment.';
@@ -1281,7 +1355,7 @@ function recordAchievement(){
  // shown on the receipt and the decision about this job's achievement.
  receipt.splashes=ledger.splashes[id]||0;
  delete ledger.splashes[id];
- receipt.net=receipt.change-25*(receipt.splashes+(receipt.blowerUsed?1:0));
+ receipt.net=receipt.change-pedestrianCost*(receipt.splashes+(receipt.blowerUsed?1:0));
  receipt.previousStreak=ledger.streak;
  receipt.previousLevel=ledger.achievements[id]||0;
  if(receipt.net===site.points*100){
@@ -1300,6 +1374,7 @@ function invoice(){
  finished=true;
  receipt=assess(left);
  readLedger();
+ if(left>.05+Number.EPSILON)fileCustomerComplaint(soil);
  if(noisePaid()){
   receipt.blowerUsed=true;
   ledger.blowerJobs=ledger.blowerJobs.filter(n=>n!==id);
@@ -1313,8 +1388,7 @@ function showReceipt(){
  const {charge,paid,change}=receipt;
  modal.querySelector('h2').textContent=paid===0?'Payment declined':paid===charge?'Paid in full':'Partial payment';
  modal.querySelector('p').textContent='Invoice sent to '+site.client+'. '+(paid===0?'Too much dirt was left behind.':paid<charge?'The client deducted for missed dirt.':change<site.points*100?'Missed dirt reduced your prestige.':'');
- if(receipt.blowerUsed)modal.querySelector('p').textContent+=' Blower noise already cost 0.25 prestige.';
- if(receipt.splashes)modal.querySelector('p').textContent+=' Splashing pedestrians already cost '+points(receipt.splashes*25)+' prestige.';
+ invoiceIssues();
  $('charge').textContent=money(charge);$('paid').textContent=money(paid);
  const net=receipt.net??change;
  $('change').textContent=(net>0?'+':'')+points(net);
@@ -1493,6 +1567,7 @@ function loadGear(){
  // Older records track payment only. They cannot establish perfect work.
  ledger.achievements??={};
  ledger.splashes??={};
+ ledger.complaints??=[];
  ledger.streak??=0;
  // Keep the original foamLeft and refills fields for existing Eco owners.
  for(const [item,{stock,refills}] of Object.entries(cleaners)){
@@ -1986,7 +2061,7 @@ function makeWalker(){
  part(root,'round',new T.MeshBasicMaterial({color:0x121b18,transparent:true,opacity:.28,depthWrite:false}),0,.008,0,.255,.002,.395);
  return {root,body,coat,arms,legs};
 }
-let walker=null,walkDelay=0,complaint=0;
+let walker=null,walkDelay=0,complaint=0,complaintNotice='';
 function resetWalker(){
  if(walker)walker.root.visible=false;
  complaint=0;
@@ -2036,10 +2111,8 @@ function stroll(dt){
 }
 function splash(){
  if(walker.wet)return;
- walker.wet=true;walker.angry=1.55;complaint=2.6;
- readLedger();ledger.prestige-=25;
- ledger.splashes[id]=(ledger.splashes[id]||0)+1;
- saveLedger();
+ walker.wet=true;walker.angry=1.55;
+ readLedger();filePedestrianComplaint('splash');
 }
 
 
@@ -2080,11 +2153,7 @@ $('blowerSwitch').onclick=toggleBlower;
 function runBlower(hit){
  if(!noisePaid()){
   readLedger();
-  if(!noisePaid()){
-   ledger.blowerJobs.push(id);
-   ledger.prestige-=25;saveLedger();
-   say('Blower noise · −0.25 prestige',2.4);
-  }
+  if(!noisePaid())filePedestrianComplaint('noise');
  }
  // A downward aim clears the ground at your feet. A forward aim moves
  // a wide swath, stopping at a wall or another obstruction.
@@ -2386,8 +2455,8 @@ function update(dt,time){
  else if(!notice&&time<noteUntil)notice=savedNote;
 
  if(highlight)notice='';
- if(blowing&&!noisePaid())notice='Loud motor · First use costs 0.25 prestige this job';
- if(complaint>0)notice='“Watch it!”  ·  −0.25 prestige';
+ if(blowing&&!noisePaid())notice='First use triggers a noise complaint · −0.25 prestige';
+ if(complaint>0)notice=complaintNotice;
  if($('status').textContent!==notice)$('status').textContent=notice;
 }
 const arrival=cam.clone(false);

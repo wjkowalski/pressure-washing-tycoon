@@ -1,5 +1,5 @@
 import * as T from './three.module.min.js';
-import {floorBand} from './campaign.js?v=0.1.2';
+import {floorBand} from './campaign.js?v=0.1.3';
 
 // One folded shape, instanced across the job. Paper has crimped ends and
 // a printed stripe. Each leaf has two sloping halves and a narrow stem.
