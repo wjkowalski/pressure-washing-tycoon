@@ -1,11 +1,11 @@
-import {randomRun,lettering,rowCuts,spiralRoute} from './robot.js?v=0.1.20';
-import {openScores} from './leaderboard.js?v=0.1.20';
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.20';
-import {scatterDebris} from './debris.js?v=0.1.20';
-import {floorBand} from './campaign.js?v=0.1.20';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.20';
-import {landmark} from './locations.js?v=0.1.20';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.20';
+import {randomRun,lettering,rowCuts,spiralRoute,spotFinder} from './robot.js?v=0.1.21';
+import {openScores} from './leaderboard.js?v=0.1.21';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.21';
+import {scatterDebris} from './debris.js?v=0.1.21';
+import {floorBand} from './campaign.js?v=0.1.21';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.21';
+import {landmark} from './locations.js?v=0.1.21';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.21';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1675,10 +1675,10 @@ const costs={
  sprayer:[75,175,650,1800,5400,15700,43000,112000,280000],
  nozzle:[75,210,710,2000,6100,16200,46000,116000,289000],
  hose:[75],blower:[250],detergent:[75],degreaser:[125],mossRemover:[125],scaleRemover:[125],magick:[1000],
- robot:[10000],robotSpeed:[10000,20000],robotSize:[10000,20000],pack:[18000,39000,85000],specs:[499999.95]
+ robot:[10000],robotSpeed:[10000,20000],robotSize:[10000,20000],robotSpot:[10000],pack:[18000,39000,85000],specs:[499999.95]
 };
 const robotSpeeds=[.25,.95,1.45],robotWidths=[48,70,94];
-const robotUpgrade=item=>item==='robotSpeed'||item==='robotSize';
+const robotUpgrade=item=>item==='robotSpeed'||item==='robotSize'||item==='robotSpot';
 const patterns=[
  {name:'Round',width:1,depth:1,force:1,color:0xffb837},
  {name:'Focused jet',width:.47,depth:.47,force:3,color:0xff5932},
@@ -1839,7 +1839,7 @@ function buy(item){
  }else if(item==='magick'){
   gear.magick=1;ledger.magickLeft=magickSeconds;
  }else if(item==='robot'){
-  ledger.robots=[...ledger.robots,{robotSpeed:0,robotSize:0}];
+  ledger.robots=[...ledger.robots,{robotSpeed:0,robotSize:0,robotSpot:0}];
  }else if(robotUpgrade(item)){
   ledger.robots=ledger.robots.map((r,i)=>i===target?{...r,[item]:before+1}:r);
  }else gear[item]++;
@@ -1849,7 +1849,7 @@ function buy(item){
  }else if(item==='robot'){
   selectedRobot=ledger.robots.length-1;
   if(!high)setupRobot(selectedRobot);
- }else if(robotUpgrade(item)&&bots[target]){
+ }else if((item==='robotSpeed'||item==='robotSize')&&bots[target]){
   const bot=bots[target];
   if(item==='robotSpeed')bot.speed=robotSpeeds[itemLevel(item)];
   else setupRobot(target,bot.program==='rows'||isSpiral(bot.program)?{program:bot.program,paused:bot.paused}:robotSave(bot));
@@ -1859,6 +1859,7 @@ function buy(item){
  displayShop(item==='specs'?'Specs on · Dirt glows pink and gum glows gold. Hold H for the map.':item==='robot'?name+(high?' ready for your next ground job.':' ready · Click it or press P to program it.'):item==='pack'?'Jet pack fitted. Press T to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
   item==='robotSpeed'?name+' speed upgraded to '+robotSpeeds[itemLevel(item)]+' m/s.':
   item==='robotSize'?name+' now washes a '+robotWidths[itemLevel(item)]+' cm wide path.':
+  item==='robotSpot'?name+' can now Spot Clean. Press P to run it on a ground job.':
   item==='blower'?'Leaf Blower ready · G to equip. Hitting a pedestrian costs 0.25 prestige.':
   item==='magick'?'Stain-Away ready · M to select or switch back to water.':
   cleaners[item]?cleaners[item].name+' selected · F for foam or water. C to change cleaner.':
@@ -2103,8 +2104,27 @@ function buildRobot(index){
 }
 const robotPanel=$('robotPanel'),program=$('robotForm').elements.program;
 const robotText=$('robotText');
-const programNames={rows:'Neat rows',outside:'Outside in',inside:'Inside Out',random:'Random',words:'Write words'};
+const programNames={rows:'Neat rows',outside:'Outside in',inside:'Inside Out',random:'Random',words:'Write words',spot:'Spot Clean'};
 const isSpiral=program=>program==='outside'||program==='inside';
+let findSpot;
+function nextSpot(bot){
+ findSpot??=spotFinder(site,dirtyNear);
+ return findSpot(bot);
+}
+function dirtyNear({x,z}){
+ // Overlap adjacent search cells, keeping the whole patch within even
+ // the starter brush. Check the same pixels and step height as wash().
+ const u=(x-xmin)*ppm,v=(z-zmin)*ppm,r=.155*ppm;
+ const left=Math.max(0,Math.ceil(u-r)),right=Math.min(width-1,Math.floor(u+r));
+ const top=Math.max(0,Math.ceil(v-r)),bottom=Math.min(height-1,Math.floor(v+r));
+ const sameStep=site.bands.length>1?(i,j)=>Math.abs(floorAt(xmin+(i+.5)/ppm,zmin+(j+.5)/ppm)-floorAt(x,z))<=.06:null;
+ if(large)return sections.dirtyIn(left,top,right,bottom,sameStep);
+ for(let j=top;j<=bottom;j++)for(let i=left;i<=right;i++){
+  const k=j*width+i;
+  if(hardness[k]&&amount[k]<1&&(!sameStep||sameStep(i,j)))return true;
+ }
+ return false;
+}
 function robotUI(){
  const button=$('toggleRobot');
  button.hidden=!ledger.robots.length;
@@ -2135,7 +2155,7 @@ function robotSave(bot){
  // Rows and spirals are deterministic. Preserve random destinations and the original
  // lettering path, since the partly washed ground has changed.
  const saved={x,z,index,paused,yaw,program,lastWash};
- if(program==='random'||program==='words')Object.assign(saved,{route,text,pen});
+ if(program==='random'||program==='words'||program==='spot')Object.assign(saved,{route,text,pen});
  return saved;
 }
 function robotFields(){
@@ -2145,13 +2165,17 @@ function robotFields(){
 }
 function showRobot(){
  const bot=bots[selectedRobot];
- const {robotSpeed,robotSize}=ledger.robots[selectedRobot];
+ const {robotSpeed,robotSize,robotSpot}=ledger.robots[selectedRobot];
  const complete=bot.index>=bot.route.length;
  $('robotPicker').hidden=bots.length<2;
  robotChoices($('robotPicker'));
  $('robotLevelName').textContent='Speed level '+(robotSpeed+1)+' · Size level '+(robotSize+1);
  $('robotStats').textContent=Math.round(bot.radius*200)+' cm wide · '+bot.speed+' m/s';
- $('upgradeRobot').hidden=!offer('robotSpeed')&&!offer('robotSize');
+ $('upgradeRobot').hidden=!offer('robotSpeed')&&!offer('robotSize')&&!!robotSpot;
+ $('spotProgram').hidden=!robotSpot;
+ $('spotProgram').querySelector('input').disabled=!robotSpot;
+ $('unlockSpot').hidden=!!robotSpot;
+ $('unlockSpot').textContent='Spot Clean · Unlock for '+money(offer('robotSpot'));
  $('robotState').textContent=programNames[bot.program]+' · '+(complete?'Finished':bot.paused?'Paused':'Running');
  $('pauseRobot').hidden=complete;
  $('pauseRobot').textContent=bot.paused?'Resume':'Pause';
@@ -2175,6 +2199,9 @@ $('pauseRobot').onclick=()=>{
 };
 $('upgradeRobot').onclick=()=>{
  robotPanel.close();openShop();$('robotUpgrades').scrollIntoView({block:'center'});
+};
+$('unlockSpot').onclick=()=>{
+ robotPanel.close();openShop();$('robotSpot').closest('article').scrollIntoView({block:'center'});
 };
 $('robotForm').onchange=e=>{
  if(e.target.name!=='program')return;
@@ -2202,6 +2229,9 @@ $('robotForm').onsubmit=e=>{
    $('robotError').textContent='Not enough unwashed space. Try fewer letters or a larger dirty area.';return;
   }
   setupRobot(selectedRobot,{...path,program:'words',text});
+ }else if(program.value==='spot'){
+  if(!itemLevel('robotSpot'))return;
+  setupRobot(selectedRobot,{program:'spot',route:nextSpot(bot),yaw:bot.yaw,lastWash:bot.lastWash});
  }else if(program.value==='random'){
   setupRobot(selectedRobot,{program:'random',route:randomRun(site,bot)});
  }else setupRobot(selectedRobot,{program:program.value});
@@ -2225,6 +2255,14 @@ function robotClicked(e){
 }
 function runRobot(bot,dt,now){
  if(bot.paused||dt<=0||document.hidden)return;
+ if(bot.program==='spot'&&now>=(bot.checkSpot||0)){
+  bot.checkSpot=now+.35;
+  if(!dirtyNear(bot.route.at(-1))){
+   bot.route=nextSpot(bot);bot.index=1;
+   bot.paused=bot.route.length===1;robotUI();
+   if(bot.paused)return;
+  }
+ }
  const target=bot.route[bot.index],dx=target.x-bot.x,dz=target.z-bot.z;
  const advance=Math.min(1,bot.speed*dt/Math.hypot(dx,dz));
  const {body,head}=bot.model;
@@ -2238,6 +2276,9 @@ function runRobot(bot,dt,now){
  else wash(body.position,dt,now,bot,stroke);
  if(advance===1){
   if(bot.program==='random'){bot.route=randomRun(site,bot);bot.index=1}
+  else if(bot.program==='spot'&&bot.index===bot.route.length-1){
+   bot.route=nextSpot(bot);bot.index=1;
+  }
   else bot.index++;
   bot.paused=bot.index>=bot.route.length;
   robotUI();
@@ -2550,6 +2591,7 @@ function move(dt){
  cam.rotation.set(player.pitch,player.yaw,0,'YXZ');cam.updateMatrixWorld();
 }
 function reset(saved){
+ findSpot=null;
  resetWalker();receipt=null;
  Object.assign(flight,{mode:'ground',fuel:capacity(),lift:0,manual:false});fuelUI();
  Object.assign(player,site.start);

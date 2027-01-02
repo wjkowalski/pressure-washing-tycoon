@@ -424,6 +424,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
  function prepare(s){
   const alpha=coverage(s);
   s.values=new Uint8Array(res*res);
+  s.firstDirty=0;
   // Reserve one byte value for points outside the contract.
   let pixels=0;
   for(let i=0;i<s.values.length;i++){
@@ -448,6 +449,24 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   const tile=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
   const cleaned=tile?.values?.[x%res+(z%res)*res];
   return !tile||cleaned>=outside?null:depositAt(x,z);
+ }
+ // Dirt only decreases. Remember the clean prefix of each tile so that
+ // looking for a last speck doesn't keep scanning fully washed tiles.
+ function dirtyIn(left,top,right,bottom,sameStep){
+  for(let y=Math.floor(top/res);y*res<=bottom;y++)for(let x=Math.floor(left/res);x*res<=right;x++){
+   const s=sections.get(x+nx*y);
+   if(!s)continue;
+   if(!s.values){prepare(s);s.dirty=true}
+   const data=s.values;
+   while(data[s.firstDirty]>=outside)s.firstDirty++;
+   const end=Math.min(bottom-y*res+1,res);
+   if(s.firstDirty>=end*res)continue;
+   const a=Math.max(0,left-x*res),b=Math.min(res-1,right-x*res);
+   for(let j=Math.max(0,top-y*res);j<end;j++)for(let i=a;i<=b;i++){
+    if(data[j*res+i]<outside&&(!sameStep||sameStep(x*res+i,y*res+j)))return true;
+   }
+  }
+  return false;
  }
  function treatedAt(x,z){
   const tile=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
@@ -548,5 +567,5 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    changed.add(s);
   }
  }
- return {mesh,primary,treatedAt,visibleMark,cleanAt,show,overview,hasDirt,reset,snapshot,restore};
+ return {mesh,primary,treatedAt,visibleMark,dirtyIn,cleanAt,show,overview,hasDirt,reset,snapshot,restore};
 }

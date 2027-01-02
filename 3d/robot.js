@@ -1,4 +1,4 @@
-import {floorBand} from './campaign.js?v=0.1.20';
+import {floorBand} from './campaign.js?v=0.1.21';
 
 // Pairs of crossings delimit the washable parts of a horizontal pass.
 export function rowCuts(site,z){
@@ -102,6 +102,57 @@ export function spiralRoute(site,radius,index,insideOut){
   if(insideOut&&grid[at+dirs[(heading+side)%4]]!==1)side=4-side;
  }
  return path.map(p=>({x:left+(p%stride-.5)*dx,z:top+(Math.floor(p/stride)-.5)*dz}));
+}
+
+// Search outwards on connected paving. All robots can share the search grid:
+// a patch found completely clean stays clean until the job is reset.
+export function spotFinder(site,dirty){
+ const [left,right,top,bottom]=site.bounds;
+ const step=site.area<30?.12:.14;
+ const cols=Math.ceil((right-left)/step),rows=Math.ceil((bottom-top)/step);
+ const dx=(right-left)/cols,dz=(bottom-top)/rows,stride=cols+2;
+ const grid=new Uint8Array(stride*(rows+2));
+ const column=x=>Math.ceil((x-left)/dx-.5)+1;
+ for(let j=1;j<=rows;j++){
+  const cuts=rowCuts(site,top+(j-.5)*dz);
+  for(let i=0;i<cuts.length;i+=2)grid.fill(1,j*stride+column(cuts[i]),j*stride+column(cuts[i+1]));
+ }
+ const dirs=[1,stride,-1,-stride],via=new Uint8Array(grid.length),queue=new Int32Array(grid.length);
+ const point=p=>({x:left+(p%stride-.5)*dx,z:top+(Math.floor(p/stride)-.5)*dz});
+ return ({x,z})=>{
+  const start=(Math.floor((z-top)/dz)+1)*stride+Math.floor((x-left)/dx)+1;
+  const route=[{x,z}];
+  let size=1;
+  queue[0]=start;via[start]=5;
+  for(let i=0;i<size;i++){
+   const p=queue[i];
+   if(grid[p]===1){
+    const target=point(p);
+    if(dirty(target)){
+     // Lift the brush and back off before a second pass on the same spot.
+     if(p===start&&Math.hypot(target.x-x,target.z-z)<.001){
+      const step=dirs.find(d=>grid[p+d]);
+      if(step)route.push({...point(p+step),dry:true});
+     }
+     const turns=[];
+     for(let q=p;q!==start;){
+      const prev=q-dirs[via[q]-1];
+      if(prev!==start&&via[prev]!==via[q])turns.push(point(prev));
+      q=prev;
+     }
+     route.push(...turns.reverse(),target);
+     break;
+    }
+    grid[p]=2;
+   }
+   for(let d=0;d<4;d++){
+    const next=p+dirs[d];
+    if(grid[next]&&!via[next]){via[next]=d+1;queue[size++]=next}
+   }
+  }
+  for(let i=0;i<size;i++)via[queue[i]]=0;
+  return route;
+ };
 }
 
 // Sample along the run, not just at its end, so a turn cannot cut across a bed.
