@@ -74,42 +74,139 @@ function tiles(job,canvas,slice){
  map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(1/6,1/6);map.anisotropy=4;
  return map;
 }
-// Washable imprints occupy a separate channel from permanent court markings.
-function spots(job,canvas){
- const ctx=canvas(768);
- let seed=job.id*1021;
+// Both ground renderers print these marks at the same physical scale.
+// A separate random sequence keeps the layout fixed when resuming a job.
+export function drawDirt(job,ctx,ppm){
+ const {id,dirt}=job,type=job.stain;
+ const w=ctx.canvas.width,h=ctx.canvas.height,scale=ppm/128,W=w/scale,H=h/scale;
+ let seed=id*1021;
  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
- const dot=(x,y,w,h,a=0)=>{ctx.beginPath();ctx.ellipse(x,y,w,h,a,0,Math.PI*2);ctx.fill()};
- ctx.fillStyle='#fff';
- if(job.id===11){
+ const dot=(x,y,a,b=a,angle=0)=>{ctx.beginPath();ctx.ellipse(x,y,a,b,angle,0,Math.PI*2);ctx.fill()};
+ function scatter(density,paint){
+  for(let i=0;i<density*W*H/(128*128);i++){
+   const x=W*rnd(),y=H*rnd();
+   ctx.save();ctx.translate(x,y);paint(i,y);ctx.restore();
+  }
+ }
+ function splash(color,scale=1){
+  ctx.rotate(rnd()*6.28);ctx.fillStyle=color;
+  const size=scale*(.5+rnd());
+  ctx.scale(size,size);
+  ctx.globalAlpha=.65;dot(0,0,19,11);
+  for(let i=0;i<68;i++){
+   const a=rnd()*6.28,r=rnd()**2*47,b=(1-r/58)*(1+rnd()*6);
+   ctx.globalAlpha=.33+.56*rnd();dot(Math.cos(a)*r,Math.sin(a)*r*.7,b,b*.78,a);
+  }
+ }
+ ctx.save();ctx.scale(scale,scale);
+ // Capture only the oil, grease and rubber. Salt, salsa and other overlapping
+ // marks can then have their own colour without inheriting oil's resistance.
+ let resistance=null;
+ if(hasOilOrRubber(job)){
+  ctx.fillStyle='#201e1b';
+  if([16,18,39,40].includes(id)){
+   scatter(2,()=>{
+    ctx.rotate(rnd()*6.28);ctx.globalAlpha=.65;
+    ctx.lineWidth=3+rnd()*3;ctx.strokeStyle='#292322';
+    ctx.beginPath();ctx.arc(0,0,13+rnd()*18,.4,1.2+rnd());ctx.stroke();
+   });
+  }else if(/tyre|rubber/i.test(dirt)||type==='rubber'){
+   for(let y=0;y<H;y+=12)for(const side of [-1,1]){
+    const x=W/2+side*112+(id===3?1:65)*Math.sin(y*.008);
+    ctx.globalAlpha=.46+.3*rnd();
+    ctx.fillRect(x-13,y,26,9);ctx.fillRect(x-9,y,5,12);ctx.fillRect(x+4,y,5,12);
+   }
+  }
+  if(type==='oil'||/oil|grease/i.test(dirt)){
+   if(id===8){
+    for(let y=5;y<H;y+=7+rnd()*18){
+     ctx.globalAlpha=.5+rnd()*.47;
+     dot(W*.5+161*Math.sin(y*Math.PI/832)+rnd()*28-14,y,1+rnd()*3,2+rnd()*8);
+    }
+   }else scatter(.64,()=>splash(/transmission/i.test(dirt)?'#531e20':'#18151a',1.18));
+  }
+  const alpha=ctx.getImageData(0,0,w,h).data;
+  resistance=new Uint8Array(w*h);
+  for(let i=0;i<resistance.length;i++)resistance[i]=alpha[4*i+3];
+  ctx.globalAlpha=1;
+ }
+ if(id===1||id===3||id===5||id===13){
+  scatter(82,i=>{
+   ctx.rotate(rnd()*6.28);ctx.fillStyle=i%5?'#382d22':'#b59975';
+   ctx.globalAlpha=.4+rnd()*.45;ctx.fillRect(0,0,1+rnd()*3,1+rnd()*1.5);
+  });
+ }
+ if(id===11){
   for(let j=0;j<58;j++){
    const u=17+j%25*30;
    ctx.save();ctx.translate(u,118+Math.floor(j/25)*285+57*Math.sin(u*.011)+(j%2?-9:9));ctx.rotate(Math.PI/2+.54*Math.cos(u*.011));
-   dot(0,1,5.6,4.2);
-   for(const s of [-1,1]){dot(s*6,-3,2,2.7);dot(s*2.45,-6.7,2.1,2.74)}
+   ctx.fillStyle='#502914';dot(0,1,5.6,4.2);
+   for(const side of [-1,1]){dot(side*6,-3,2,2.7);dot(side*2.45,-6.7,2.1,2.74)}
    ctx.restore();
   }
- }else if(job.stain==='gum'||job.id===18){
-  for(let j=0;j<23;j++){
-   ctx.save();ctx.translate(340+85*Math.sin(j*.46)+(j%2?12:-12),j*34);ctx.rotate(.58*Math.cos(j*.46));
-   ctx.globalAlpha=.68;dot(0,0,6.21,10);dot(0,17,5,5.5);ctx.restore();
+ }else if(id===10||type==='gum'||/foot traffic/i.test(dirt)){
+  for(let y=8;y<H;y+=43){
+   ctx.save();ctx.translate(W*.46+68*Math.sin(y*.008)+(y%2?13:-13),y);
+   ctx.rotate(.55*Math.cos(y*.008));ctx.fillStyle='#271c15';ctx.globalAlpha=.74;
+   dot(0,0,6.2,10);dot(0,17,5,5.5);ctx.restore();
   }
- }else if(['rubber','soot'].includes(job.stain)&&job.material!=='booster'){
-  for(let j=0;j<100;j++)for(const s of [-1,1]){
-   ctx.globalAlpha=.4+rnd()*.51;ctx.fillRect(376+123*s+64*Math.sin(j*.074),j*7.68,28,5);
-  }
- }else{
-  for(let j=0;j<15;j++){
-   const x=rnd()*768,y=rnd()*768;
-   ctx.globalAlpha=.57;dot(x,y,rnd()*29+4,rnd()*19+4,rnd()*6);
-   for(let i=0;i<41;i++){
-    const r=48*rnd()**2,a=rnd()*6.28;
-    ctx.globalAlpha=rnd()*.61;dot(x+r*Math.cos(a),y+r*Math.sin(a),4*rnd()+.6,4*rnd()+.6);
-   }
-  }
+ }else if(type==='mud'){
+  scatter(.9,()=>splash(/clay/i.test(dirt)?'#b65225':'#653817',1.45));
  }
- const tex=new T.CanvasTexture(ctx.canvas);
- tex.wrapS=tex.wrapT=T.RepeatWrapping;return tex;
+ if(id===2||type==='moss'||type==='algae'){
+  scatter(id===2?9:1.45,(_,y)=>{
+   // Moss follows the staggered stone joints at Cedar Lane.
+   if(id===2)ctx.translate(0,Math.round(y/38.4)*38.4-y);
+   else ctx.rotate(type==='algae'?1.45+rnd()*.3:rnd()*6.28);
+   for(let j=0;j<86;j++){
+    ctx.fillStyle=['#304219','#648338','#a8af47','#2b5925'][j%4];
+    ctx.globalAlpha=.26+rnd()*.6;
+    dot((rnd()-.5)*63,(rnd()-.5)*(id===2?13:23),rnd()*4+.3,rnd()*3+.4);
+   }
+  });
+ }
+ if(id===5||/leaves/i.test(dirt))scatter(3.5,i=>{
+  ctx.rotate(rnd()*6.28);ctx.fillStyle=['#aa5c20','#d09a36','#672e15','#868032'][i%4];
+  ctx.globalAlpha=.86;ctx.beginPath();ctx.moveTo(-13,0);ctx.quadraticCurveTo(0,-11,13,0);ctx.quadraticCurveTo(1,12,-13,0);ctx.fill();
+  ctx.fillStyle='#4a3216';ctx.fillRect(-16,-.45,26,1);
+ });
+ if(id===9||type==='berry'||type==='food'||/cola|soda|fruit/i.test(dirt)){
+  const dye=id===9||type==='food'?'#b83412':type==='berry'?'#7c2148':'#532616';
+  scatter(1,()=>splash(dye,.85));
+ }
+ if(type==='salt'||type==='chalk'||/salt/i.test(dirt)){
+  scatter(1,()=>{
+   ctx.scale(1,.5+rnd()*.6);ctx.rotate(rnd()*6.28);ctx.strokeStyle='#f4eed5';
+   const rad=11+rnd()*27;
+   for(let i=0;i<4;i++){
+    ctx.globalAlpha=.21+rnd()*.4;ctx.lineWidth=1+rnd()*2;ctx.beginPath();
+    ctx.arc(0,0,rad+i*2,rnd()*2,3+rnd()*3);ctx.stroke();
+   }
+   ctx.globalAlpha=.26;ctx.fillStyle='#fff5d8';dot(0,0,rad);
+  });
+ }
+ if(type==='soot'||/rust/i.test(dirt)){
+  scatter(1.6,()=>{
+   ctx.rotate(/rust/i.test(dirt)||job.elevated?1.54:.35);
+   ctx.fillStyle=/rust/i.test(dirt)?'#a64514':'#191820';
+   for(let j=0;j<32;j++){
+    ctx.globalAlpha=rnd()*.22;dot(rnd()*55,rnd()*26,10+rnd()*63,1+rnd()*4);
+   }
+  });
+ }
+ if(id===6||type==='sand'||/pollen|dust/i.test(dirt)){
+  scatter(2,()=>{
+   ctx.rotate(id===6?rnd()*6.28:-.38);
+   ctx.fillStyle=id===6?'#eef6ff':/pollen/i.test(dirt)?'#f1c342':/red/i.test(dirt)?'#c06a35':'#f3d59e';
+   ctx.globalAlpha=.2;dot(0,0,44,11);
+   for(let i=0;i<170;i++){
+    ctx.globalAlpha=.32+rnd()*.59;
+    dot((rnd()-.5)*112,(rnd()-.5)*rnd()*46,.4+1.7*rnd());
+   }
+  });
+ }
+ ctx.restore();
+ return resistance;
 }
 function lines(job,canvas){
  const ctx=canvas(1024),n=job.id;
@@ -201,16 +298,18 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   }
   geo.dispose();
  }
- const clean=tiles(job,canvas,slice),marks=lines(job,canvas),stains=spots(job,canvas);
+ const clean=tiles(job,canvas,slice),marks=lines(job,canvas),marksLayer=canvas(768);
+ const imprint=drawDirt(job,marksLayer,128);
+ const stains=new T.CanvasTexture(marksLayer.canvas);
+ stains.wrapS=stains.wrapT=T.RepeatWrapping;stains.colorSpace=T.SRGBColorSpace;
  // Match the shader's six-metre repeating stain texture, including its flipped Y.
- const imprint=hasOilOrRubber(job)?stains.image.getContext('2d').getImageData(0,0,768,768).data:null;
  function depositAt(x,z){
   const col=Math.floor((x+.5)*128/ppm)%768,row=767-Math.floor((z+.5)*128/ppm)%768;
-  return imprint[(row*768+col)*4+3];
+  return imprint[row*768+col];
  }
  const grit=new T.CanvasTexture(slice(4).canvas);grit.wrapS=grit.wrapT=T.RepeatWrapping;
  const tint={oil:0x342d2a,algae:0x567635,food:0xad4027,mud:0x97552b,rubber:0x484445,soot:0x464445,
-  berry:0x973b41,moss:0x5e6c22,sand:0xb28d57,clay:0x9b4b34,rust:0x944828,salt:0xb6aa99};
+  berry:0x973b41,moss:0x5e6c22,sand:0xb28d57,clay:0x9b4b34,rust:0x944828,salt:0xab9f8f,chalk:0xaca799};
  const ink=new T.Color(tint[job.stain]||0x735033);
  const inspect={value:0},clock={value:0};
  function mask(data,size){
@@ -242,8 +341,8 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    float f=texture2D(coat,localUV).r;
    float g=texture2D(grit,surfacePos*.26).r*.61+texture2D(grit,surfacePos*.053).r*.39;
    vec3 soil=(ink*.43+original*.24)*(.35+g*1.5);
-   float deposit=texture2D(stains,surfacePos/6.).a;
-   soil=mix(soil,ink*.084,deposit);
+   vec4 deposit=texture2D(stains,surfacePos/6.);
+   soil=mix(soil,deposit.rgb*(.55+.65*g),deposit.a*.95);
    vec3 rinsed=original*(1.-.23*clamp(1.-(clock-wetTime)*.55,0.,1.));
    diffuseColor.rgb=mix(soil,rinsed,smoothstep(0.,1.,f));
    float coatDepth=texture2D(foamMask,localUV).r;
@@ -302,7 +401,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   const tile=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
   return !!tile?.foam?.image.data[x%res+(z%res)*res];
  }
- function cleanAt(x,z,energy,limit,now,foamFalloff){
+ function cleanAt(x,z,energy,limit,now,foamFalloff,instant){
   const s=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
   if(!s)return 0;
   if(!s.values)prepare(s);
@@ -311,14 +410,14 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   if(foamFalloff&&!s.foam)addFoam(s);
   if(s.foam){
    const applied=s.foam.image.data;
-   const cover=foamAt(x,z,foamFalloff,applied[k],energy);
+   const cover=instant?0:foamAt(x,z,foamFalloff,applied[k],energy);
    if(cover!==applied[k]){applied[k]=cover;s.foamy=true;changed.add(s)}
    if(foamFalloff)return 0;
   }
   if(old===255)return 0;
-  if(imprint||s.foam)energy*=rinseRate(imprint?depositAt(x,z):0,s.foam?.image.data[k]);
+  if(!instant&&(imprint||s.foam))energy*=rinseRate(imprint?depositAt(x,z):0,s.foam?.image.data[k]);
   s.wet.value=now;
-  const next=Math.min(limit*255,old+energy*(.55+((x*293^z*317)&255)*.0027)*255);
+  const next=instant?255:Math.min(limit*255,old+energy*(.55+((x*293^z*317)&255)*.0027)*255);
   if(next<=old)return 0;
   s.values[k]=next>242&&limit===1?255:Math.max(2,Math.round(next));
   changed.add(s);
