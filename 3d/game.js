@@ -1,9 +1,9 @@
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.9';
-import {scatterDebris} from './debris.js?v=0.1.9';
-import {floorBand} from './campaign.js?v=0.1.9';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.9';
-import {landmark} from './locations.js?v=0.1.9';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.9';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.10';
+import {scatterDebris} from './debris.js?v=0.1.10';
+import {floorBand} from './campaign.js?v=0.1.10';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.10';
+import {landmark} from './locations.js?v=0.1.10';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.10';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1702,7 +1702,7 @@ function displayShop(message=''){
  const nextBot=robots[Math.min(gear.robot+1,3)];
  $('robotInfo').textContent=(!gear.robot?'Washes ground jobs automatically. ':gear.robot<3?'Upgrade to ':'Maximum level · ')+
   Math.round(nextBot.radius*200)+' cm passes at '+nextBot.speed+' m/s. '+(high?'Ground jobs only.':'P to pause.');
- $('packInfo').textContent=lockedItem('pack')?ledger.completed.length+' of '+unlockJobs.pack+' different paid jobs completed.':gear.pack===3?'65 seconds of flight. Press F to fly.':'Press F to fly for '+[20,40,65][gear.pack]+' seconds. Glide down safely when fuel runs out.';
+ $('packInfo').textContent=lockedItem('pack')?ledger.completed.length+' of '+unlockJobs.pack+' different paid jobs completed.':gear.pack===3?'65 seconds of flight. Press T to fly.':'Press T to fly for '+[20,40,65][gear.pack]+' seconds. Glide down safely when fuel runs out.';
  $('specsInfo').textContent=lockedItem('specs')?ledger.completed.length+' of '+unlockJobs.specs+' different paid jobs · '+money(offer('specs')):gear.specs?'Equipped · Hold H for the map.':'Wear them on every job.';
  const boost=(value,step)=>'×'+value.toFixed(1)+' → ×'+(value+step).toFixed(1);
  $('sprayerInfo').textContent=!gear.sprayer?'50% more cleaning power. Level 2 adds spray lock.':
@@ -1744,10 +1744,10 @@ function buy(item){
  }
  if(item==='robot'&&stored)setupRobot();
  flight.fuel+=capacity()-oldCapacity;fuelUI();equipmentUI();updateAvailability();
- displayShop(item==='specs'?'Specs on · Dirt glows pink and gum glows gold. Hold H for the map.':item==='robot'?(high?'Robot ready for your next ground job.':'Robot ready · P to pause or resume. You handle gum and detergent.'):item==='pack'?'Jet pack fitted. Press F to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
+ displayShop(item==='specs'?'Specs on · Dirt glows pink and gum glows gold. Hold H for the map.':item==='robot'?(high?'Robot ready for your next ground job.':'Robot ready · P to pause or resume. You handle gum and detergent.'):item==='pack'?'Jet pack fitted. Press T to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
   item==='blower'?'Leaf Blower ready · G on jobs with leaves or light trash. Noise costs 0.25 prestige per job.':
   item==='magick'?'Stain-Away ready · M to select or switch back to water.':
-  cleaners[item]?cleaners[item].name+' selected · T for foam or water. C to change cleaner.':
+  cleaners[item]?cleaners[item].name+' selected · F for foam or water. C to change cleaner.':
   item==='nozzle'?'Nozzle fitted. Press N to change the spray.':
   gear.sprayer===2?'Sprayer upgraded. Press L to lock the spray.':'Power sprayer fitted.');
 }
@@ -1861,7 +1861,7 @@ function toggleProduct(special){
  magick=special&&!magick;
  soaping=!special&&!soaping;
  equipmentUI();
- say(magick?'Stain-Away · 3 m reach · No rinse':soaping?'Foam up to 3 m away · T to switch to water':'Rinse treated spots from up to 3 m away',1.6);
+ say(magick?'Stain-Away · 3 m reach · No rinse':soaping?'Foam up to 3 m away · F to switch to water':'Rinse treated spots from up to 3 m away',1.6);
 }
 $('soap').onclick=()=>toggleProduct(false);
 $('magickSwitch').onclick=()=>toggleProduct(true);
@@ -2434,8 +2434,8 @@ document.addEventListener('keydown',e=>{
  if(e.code==='KeyG'){e.preventDefault();if(!e.repeat)toggleBlower();return}
  if(e.code==='KeyP'){e.preventDefault();if(!e.repeat)toggleRobot();return}
  if(e.code==='KeyC'){e.preventDefault();if(!e.repeat)changeCleaner();return}
- if(e.code==='KeyT'||e.code==='KeyM'){e.preventDefault();if(!e.repeat)toggleProduct(e.code==='KeyM');return}
- if(e.code==='KeyF'){e.preventDefault();if(!e.repeat)fly();return}
+ if(e.code==='KeyF'||e.code==='KeyM'){e.preventDefault();if(!e.repeat)toggleProduct(e.code==='KeyM');return}
+ if(e.code==='KeyT'){e.preventDefault();if(!e.repeat)fly();return}
  if(e.code==='KeyN'||e.code==='KeyL'){
   e.preventDefault();if(!e.repeat){if(e.code==='KeyN')cycleNozzle();else toggleLock()}return;
  }
@@ -2541,10 +2541,10 @@ function update(dt,time){
  $('center').hidden=!focus||highlight;
  if(filling)notice='Refilling backpack…';
  else if(magick&&!ledger.magickLeft)notice='Stain-Away empty · B to refill · M for water';
- else if(soaping&&!foamStock())notice=cleaners[ledger.cleaner].name+' empty · B to refill · T for water';
+ else if(soaping&&!foamStock())notice=cleaners[ledger.cleaner].name+' empty · B to refill · F for water';
  else if(!blowing&&!connected&&!tank&&!scraping)notice=gear.hose?'Backpack empty · R to connect hose':'Backpack empty · R to refill';
  else if(!focus&&touchControls)notice=high?'Tap Jet pack · Slide the joystick up or down':'Drag to look · Hold Spray to wash';
- else if(!focus)notice=high?'F to fly · W / S to climb or descend · V to face the surface':'Walk with W A S D  ·  V to look down';
+ else if(!focus)notice=high?'T to fly · W / S to climb or descend · V to face the surface':'Walk with W A S D  ·  V to look down';
  else if(!notice&&time<noteUntil)notice=savedNote;
 
  if(highlight)notice='';
