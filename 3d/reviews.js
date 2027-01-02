@@ -112,7 +112,7 @@ const repeatPraise=[
 // Called once at invoice time. A receipt and its tip are never rerolled by the UI.
 export function customerReview(job,receipt,missed,earlier){
  const perfect=receipt.streak>0;
- const stars=perfect?5:receipt.paid===0?1:missed>.10?2:receipt.customer||receipt.splashes?3:4;
+ const stars=perfect?5:receipt.paid===0?1:missed>.10?2:receipt.customer||receipt.splashes||receipt.blowerHits?3:4;
  let title=headlines[stars],body;
  if(perfect){
   const repeat=earlier.find(r=>r.job===job.id&&r.stars===5);
@@ -127,7 +127,7 @@ export function customerReview(job,receipt,missed,earlier){
    notes.push('It looks much better. I found a few missed spots on the '+job.surface.toLowerCase()+'.');
   }else notes.push('The '+job.surface.toLowerCase()+' looks fantastic.');
   if(receipt.splashes)notes.push('Please watch out for people walking past. Someone got soaked.');
-  if(receipt.blowerUsed)notes.push('I could have done without the noise from the leaf blower.');
+  if(receipt.blowerHits)notes.push('Please keep the leaf blower pointed away from passersby.');
   body=notes.join(' ');
  }
  const tip=perfect&&Math.random()<1/3?Math.round(receipt.paid/10):0;

@@ -1,9 +1,9 @@
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.10';
-import {scatterDebris} from './debris.js?v=0.1.10';
-import {floorBand} from './campaign.js?v=0.1.10';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.10';
-import {landmark} from './locations.js?v=0.1.10';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.10';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.11';
+import {scatterDebris} from './debris.js?v=0.1.11';
+import {floorBand} from './campaign.js?v=0.1.11';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.11';
+import {landmark} from './locations.js?v=0.1.11';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.11';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -610,7 +610,7 @@ const amount=new Float32Array(count),hardness=new Float32Array(count),damp=new F
 const treatment=large?null:new Uint8Array(count);
 const foamPixels=foamColors.map(c=>c.clone().convertLinearToSRGB().toArray().map(channel=>channel*255));
 const foam=large?null:new Uint8Array(count);
-let deposits=null;
+let deposits=null,primarySoil;
 const dirty=new Uint8ClampedArray(count*3),bare=new Uint8ClampedArray(count*3);
 const gumSpots=site.gum,gums=[],specks=[];
 let slab,surfaceTex,done=0,highlight=false,lastVision=0,workChanged=true;
@@ -678,7 +678,7 @@ function paving(layer){
 function stainMap(){
  if(large){
   area=site.area*ppm*ppm;
-  sections=terrain(site,ppm,canvas,slice,plan);slab=sections.mesh;
+  sections=terrain(site,ppm,canvas,slice,plan);slab=sections.mesh;primarySoil=sections.primary;
  }else{
  const soil=canvas(width,height);
  soil.fillStyle='#604e36';soil.fillRect(0,0,width,height);
@@ -692,7 +692,7 @@ function stainMap(){
   soil.drawImage(c.canvas,0,0,width,height);
  }
  const marks=canvas(width,height);
- deposits=drawDirt(site,marks,ppm);
+ ({deposits,primary:primarySoil}=drawDirt(site,marks,ppm));
  const ink=marks.getImageData(0,0,width,height).data;
  const grey=soil.getImageData(0,0,width,height).data;
  layer.save();layer.scale(width/(xmax-xmin),height/(zmax-zmin));layer.translate(-xmin,-zmin);
@@ -982,11 +982,11 @@ function sprayFX(hit,dt,time){
  const rays=Math.min(240,84+Math.round(110*Math.max(0,width-.15)));
  jets.setDrawRange(0,2*rays);
  for(let i=0;i<rays;i++){
-  if(soaping&&(i>=16||!walker?.root.visible||walker.wet))break;
+  if(soaping&&(i>=16||!walker?.root.visible||walker.complained))break;
   const rim=i>=rays-24;
   const t=rand()**1.8,e=rim?1:Math.min(1,t+.09+rand()*.45);
   // Sample the actual spray cone as well as the centreline, including a wide fan.
-  const fringe=dt>0&&i<16&&walker?.root.visible&&!walker.wet;
+  const fringe=dt>0&&i<16&&walker?.root.visible&&!walker.complained;
   const a=fringe?i*PI/4:rim?(i+rand()*.4)*PI/12:rand()*PI*2;
   const r=fringe?(i<8?.86:.36):rim?.94+rand()*.06:Math.sqrt(rand());
   const flow=axis.clone().addScaledVector(side,Math.cos(a)*r*width).addScaledVector(up,Math.sin(a)*r*depth);
@@ -996,7 +996,7 @@ function sprayFX(hit,dt,time){
    const person=fringeRay.intersectObject(walker.body,true)[0];
    if(person){
     fringeRay.far=person.distance;
-    if(!fringeRay.intersectObjects(hits,false).length)splash();
+    if(!fringeRay.intersectObjects(hits,false).length)upsetWalker('splash');
    }
   }
   if(soaping)continue;
@@ -1165,7 +1165,6 @@ function setupBoard(){
  $('title').textContent=$('siteName').textContent=site.name;
  document.title='Pressure Washing Tycoon · '+site.name;
  play.setAttribute('aria-label',site.name+(touchControls?'. Walk with the joystick. Drag here to look around. Hold the tool button to wash or scrape.':'. Click to look around or use the arrow keys.'));
- $('gum').textContent=site.dirt;
  $('number').textContent='Job '+padded(id)+'   /   '+site.area.toLocaleString('en-US')+' m²';
  $('surface').textContent=site.surface;
  $('quote').textContent=money(quoteFor(site));$('swap').disabled=!site.gum.length;
@@ -1206,7 +1205,8 @@ function setupBoard(){
 const pedestrianCost=25;
 const complaintReason={
  splash:'“You soaked me!”',
- noise:'“That leaf blower is too loud!”'
+ noise:'“That leaf blower is too loud!”', // Receipts and history from earlier versions.
+ blower:'“Watch where you point that blower!”'
 };
 function reportCard(report,history=false){
  const job=jobs[(report.job??id)-1],customer=report.kind==='work';
@@ -1244,7 +1244,7 @@ function complaintTotals(){
 function invoiceIssues(){
  const list=$('invoiceIssues');
  list.replaceChildren();
- list.hidden=!(receipt.customer||receipt.blowerUsed||receipt.splashes);
+ list.hidden=!(receipt.customer||receipt.blowerUsed||receipt.blowerHits||receipt.splashes);
  if(list.hidden)return;
  const base=document.createElement('div');
  base.className='line';
@@ -1252,11 +1252,12 @@ function invoiceIssues(){
  list.append(base);
  if(receipt.customer)list.append(reportCard(receipt.customer));
  if(receipt.blowerUsed)list.append(reportCard({kind:'noise',loss:pedestrianCost}));
+ if(receipt.blowerHits)list.append(reportCard({kind:'blower',count:receipt.blowerHits,loss:receipt.blowerHits*pedestrianCost}));
  if(receipt.splashes)list.append(reportCard({kind:'splash',count:receipt.splashes,loss:receipt.splashes*pedestrianCost}));
 }
 function filePedestrianComplaint(kind){
- if(kind==='noise')ledger.blowerJobs.push(id);
- else ledger.splashes[id]=(ledger.splashes[id]||0)+1;
+ const counts=kind==='blower'?ledger.blowerHits:ledger.splashes;
+ counts[id]=(counts[id]||0)+1;
  ledger.complaints.push({job:id,kind,loss:pedestrianCost});
  ledger.prestige-=pedestrianCost;
  saveLedger();
@@ -1399,7 +1400,9 @@ function recordAchievement(){
  // shown on the receipt and the decision about this job's achievement.
  receipt.splashes=ledger.splashes[id]||0;
  delete ledger.splashes[id];
- receipt.net=receipt.change-pedestrianCost*(receipt.splashes+(receipt.blowerUsed?1:0));
+ receipt.blowerHits=ledger.blowerHits[id]||0;
+ delete ledger.blowerHits[id];
+ receipt.net=receipt.change-pedestrianCost*(receipt.splashes+receipt.blowerHits);
  receipt.previousStreak=ledger.streak;
  receipt.previousLevel=ledger.achievements[id]||0;
  if(receipt.net===site.points*100){
@@ -1419,10 +1422,6 @@ function invoice(){
  receipt=assess(left);
  readLedger();
  if(left>.05+Number.EPSILON)fileCustomerComplaint(soil);
- if(noisePaid()){
-  receipt.blowerUsed=true;
-  ledger.blowerJobs=ledger.blowerJobs.filter(n=>n!==id);
- }
  recordAchievement();
  const review=customerReview(site,receipt,left,ledger.reviews);
  ledger.reviews=ledger.reviews.filter(r=>r.job!==id);
@@ -1645,7 +1644,7 @@ function loadGear(){
  if(!gear.nozzle)mode=0;
  if(!gear.hose)connected=false;
  if(!gear.blower)blowing=false;
- if(!Array.isArray(ledger.blowerJobs))ledger.blowerJobs=[];
+ ledger.blowerHits??={};
  // Older records track payment only. They cannot establish perfect work.
  ledger.achievements??={};
  ledger.splashes??={};
@@ -1745,7 +1744,7 @@ function buy(item){
  if(item==='robot'&&stored)setupRobot();
  flight.fuel+=capacity()-oldCapacity;fuelUI();equipmentUI();updateAvailability();
  displayShop(item==='specs'?'Specs on · Dirt glows pink and gum glows gold. Hold H for the map.':item==='robot'?(high?'Robot ready for your next ground job.':'Robot ready · P to pause or resume. You handle gum and detergent.'):item==='pack'?'Jet pack fitted. Press T to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
-  item==='blower'?'Leaf Blower ready · G on jobs with leaves or light trash. Noise costs 0.25 prestige per job.':
+  item==='blower'?'Leaf Blower ready · G to equip. Hitting a pedestrian costs 0.25 prestige.':
   item==='magick'?'Stain-Away ready · M to select or switch back to water.':
   cleaners[item]?cleaners[item].name+' selected · F for foam or water. C to change cleaner.':
   item==='nozzle'?'Nozzle fitted. Press N to change the spray.':
@@ -1832,7 +1831,6 @@ function equipmentUI(){
  $('action').textContent=blowing?'Blow':scraping?'Scrape':magick?'Magick':soaping?'Apply foam':gear[ledger.cleaner]?'Rinse':'Spray';
  stream.material.color.setHex(magick?0xd755ff:0xbce9ff);
  foamCannon.visible=soaping;
- $('gum').textContent=site.dirt;
  $('nozzleMode').hidden=blowing||!gear.nozzle;
  $('nozzleMode').firstElementChild.textContent=patterns[mode].name;
  $('nozzleMode').disabled=scraping;
@@ -2173,11 +2171,11 @@ function stroll(dt){
   walker.root.visible=true;
   walker.coat.color.setHex([0xb96034,0x356485,0xba913d,0x617949,0x883f54][Math.floor(rand()*5)]);
   walker.route=new T.CatmullRomCurve3(path.map(([x,z])=>v(x,floorAt(x,z),z)));
-  walker.length=walker.route.getLength();walker.distance=0;walker.angry=0;walker.wet=false;
+  walker.length=walker.route.getLength();walker.distance=0;walker.angry=0;walker.complained=false;
  }
  const p=walker;
  p.angry=Math.max(0,p.angry-dt);
- if(!p.angry)p.distance+=dt*(p.wet?1.54:1.03);
+ if(!p.angry)p.distance+=dt*(p.complained?1.54:1.03);
  if(p.distance>=p.length){
   p.root.visible=false;walkDelay=65+rand()*60;return true;
  }
@@ -2201,10 +2199,10 @@ function stroll(dt){
  p.root.updateMatrixWorld(true);
  return true;
 }
-function splash(){
- if(walker.wet)return;
- walker.wet=true;walker.angry=1.55;
- readLedger();filePedestrianComplaint('splash');
+function upsetWalker(kind){
+ if(walker.complained)return;
+ walker.complained=true;walker.angry=1.55;
+ readLedger();filePedestrianComplaint(kind);
 }
 
 
@@ -2234,23 +2232,22 @@ function swapTool(){
  clearInput();blowing=soaping=magick=false;focus=true;scraping=!scraping;
  equipmentUI();
 }
-const noisePaid=()=>ledger.blowerJobs.includes(id);
 function toggleBlower(){
  if(finished||filling||!gear.blower||!debris)return;
  // A held washer trigger must never start the blower or incur the penalty.
  clearInput();scraping=magick=soaping=false;blowing=!blowing;
  focus=true;equipmentUI();
+ if(blowing)say('Avoid pedestrians · −0.25 prestige per person hit',3);
 }
 $('blowerSwitch').onclick=toggleBlower;
 function runBlower(hit){
- if(!noisePaid()){
-  readLedger();
-  if(!noisePaid())filePedestrianComplaint('noise');
- }
+ if(player.pitch>=.15||flight.lift>=1.5)return;
+ // Only direct hits count. The wider sweep below is for litter.
+ if(hit?.person&&hit.range<=4.5)upsetWalker('blower');
  // A downward aim clears the ground at your feet. A forward aim moves
  // a wide swath, stopping at a wall or another obstruction.
- const reach=hit?(hit.target?Math.min(4.5,hit.range+1.4):hit.range):4.5;
- if(player.pitch<.15&&flight.lift<1.5)debris.blow(player,reach);
+ const reach=hit?Math.min(4.5,hit.range+(hit.target?1.4:0)):4.5;
+ debris.blow(player,reach);
 }
 function refill(){
  if(blowing||finished||filling||connected||(!gear.hose&&tank>=12))return;
@@ -2457,11 +2454,12 @@ function contact(){
  cam.getWorldDirection(direction);
  ray.set(cam.position,direction);ray.far=5;
  let q=down?ray.intersectObject(slab,false)[0]||ray.intersectObjects(hits,false)[0]:ray.intersectObjects(hits,false)[0];
- if(walker?.root.visible&&!scraping&&!blowing){
+ if(walker?.root.visible&&!scraping&&(!blowing||usingTool())){
   const person=ray.intersectObject(walker.body,true)[0];
   if(person&&(!q||person.distance<q.distance)){
    const normal=person.face.normal.clone().transformDirection(person.object.matrixWorld);
-   return {person:true,target:false,point:person.point,distance:person.distance,normal};
+   return {person:true,target:false,point:person.point,distance:person.distance,normal,
+    range:Math.hypot(player.x-person.point.x,player.z-person.point.z,flight.lift)};
   }
  }
  if(!q)return null;
@@ -2482,14 +2480,30 @@ function contact(){
  return {target,point:q.point,distance:q.distance,normal,
   range:Math.hypot(player.x-q.point.x,player.z-q.point.z,flight.lift)};
 }
-function dirtLabel(hit){
- if(blowing)return site.loose;
- if(!hit?.target||scraping||!focus)return site.loose&&!site.dirt.includes(site.loose)?site.dirt+' · '+site.loose:site.dirt;
- const p=hit.work||hit.point,x=Math.floor((p.x-xmin)*ppm),y=Math.floor((p.z-zmin)*ppm);
- if(x<0||y<0||x>=width||y>=height)return site.dirt;
- const i=y*width+x;
- const mark=large?sections.visibleMark(x,y):amount[i]<1?deposits[i]:0;
- return mark?stainHint(mark):site.dirt;
+const siteDirt=site.loose&&!site.dirt.includes(site.loose)?site.dirt+' · '+site.loose:site.dirt;
+function showDirt(name,hint,color){
+ const label=$('gum'),line=$('recommendation');
+ if(label.textContent!==name)label.textContent=name;
+ if(line.textContent!==hint){
+  line.textContent=hint;
+  line.style.color=color;
+ }
+}
+function updateDirtLabel(hit){
+ if(blowing)return showDirt(site.loose,'Leaf blower or water','#ffd171');
+ if(scraping)return showDirt('Chewing gum','Use the scraper','#ffd171');
+ if(focus&&hit?.target){
+  const p=hit.work||hit.point,x=Math.floor((p.x-xmin)*ppm),y=Math.floor((p.z-zmin)*ppm);
+  if(x>=0&&y>=0&&x<width&&y<height){
+   const i=y*width+x;
+   const mark=large?sections.visibleMark(x,y):hardness[i]&&amount[i]<1?deposits[i]:null;
+   if(mark!=null){
+    const soil=stainHint(mark);
+    return showDirt(soil.name,'Use '+soil.hint,soil.color);
+   }
+  }
+ }
+ showDirt(siteDirt,'Use '+primarySoil.hint,primarySoil.color);
 }
 function update(dt,time){
  move(dt);
@@ -2516,7 +2530,7 @@ function update(dt,time){
    if(!ledger[supply]&&locked)setLock(false);
   }
   if(!connected){tank=Math.max(0,tank-t);if(!tank&&locked)setLock(false)}
-  if(hit.person&&t>0)splash();
+  if(hit.person&&t>0)upsetWalker('splash');
   if(onWalk&&inRange&&t>0)lifted=wash(hit.work||hit.point,t,time);
  }
  if(!spray||(!soaping&&!magick))flushProducts();
@@ -2534,8 +2548,7 @@ function update(dt,time){
  particles(dt);
  runRobot(dt,time);
  debris?.animate(dt,dirtVision());
- const label=dirtLabel(hit);
- if($('gum').textContent!==label)$('gum').textContent=label;
+ updateDirtLabel(hit);
  repaint(time);overview();
  waterUI();
  $('center').hidden=!focus||highlight;
@@ -2548,7 +2561,6 @@ function update(dt,time){
  else if(!notice&&time<noteUntil)notice=savedNote;
 
  if(highlight)notice='';
- if(blowing&&!noisePaid())notice='First use triggers a noise complaint · −0.25 prestige';
  if(complaint>0)notice=complaintNotice;
  if($('status').textContent!==notice)$('status').textContent=notice;
 }

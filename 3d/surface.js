@@ -17,8 +17,8 @@ const soils=[
  ['Rubber',9,'degreaser'],['Oil',12,'degreaser'],['Grease',11,'degreaser'],['Soot',6,'degreaser'],
  ['Moss',6,'mossRemover'],['Algae',5,'mossRemover'],
  ['Salt',3,'scaleRemover'],['Scale',8,'scaleRemover'],['Rust',10,'scaleRemover']
-].map(([name,effort,best])=>({name,effort,code:cleaners[best]?.code,hint:name+' · '+(cleaners[best]?.name||'Water')}));
-export const stainHint=mark=>soils[mark].hint;
+].map(([name,effort,best])=>({name,effort,code:cleaners[best]?.code,hint:cleaners[best]?.name||'Water',color:cleaners[best]?.color||'#8cddff'}));
+export const stainHint=mark=>soils[mark];
 export function rinseRate(mark,treated,product=0){
  const {effort,code}=soils[mark];
  if(!treated)return 1/effort;
@@ -98,7 +98,7 @@ export function drawDirt(job,output,ppm){
  const layer=document.createElement('canvas');layer.width=w;layer.height=h;
  const ctx=layer.getContext('2d',{willReadFrequently:true});
  const deposits=new Uint8Array(w*h);
- let mark=0;
+ let mark=0,primary;
  // Composite in drawing order. A faint edge does not replace the stain below it.
  function finishLayer(){
   if(!mark)return;
@@ -110,6 +110,8 @@ export function drawDirt(job,output,ppm){
  function begin(name){
   finishLayer();
   mark=soils.findIndex(s=>s.name===name);
+  // Away from a specific mark, suggest a cleaner for the toughest layer.
+  if(!primary||soils[mark].effort>primary.effort)primary=soils[mark];
  }
  let seed=id*1021;
  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -237,7 +239,7 @@ export function drawDirt(job,output,ppm){
   });
  }
  finishLayer();ctx.restore();
- return deposits;
+ return {deposits,primary:primary||soils[0]};
 }
 function lines(job,canvas){
  const ctx=canvas(1024),n=job.id;
@@ -330,7 +332,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   geo.dispose();
  }
  const clean=tiles(job,canvas,slice),marks=lines(job,canvas),marksLayer=canvas(768);
- const imprint=drawDirt(job,marksLayer,128);
+ const {deposits:imprint,primary}=drawDirt(job,marksLayer,128);
  const stains=new T.CanvasTexture(marksLayer.canvas);
  stains.wrapS=stains.wrapT=T.RepeatWrapping;stains.colorSpace=T.SRGBColorSpace;
  // Match the shader's six-metre repeating stain texture, including its flipped Y.
@@ -443,7 +445,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
  function visibleMark(x,z){
   const tile=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
   const cleaned=tile?.values?.[x%res+(z%res)*res];
-  return !tile||cleaned>=outside?0:depositAt(x,z);
+  return !tile||cleaned>=outside?null:depositAt(x,z);
  }
  function treatedAt(x,z){
   const tile=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
@@ -538,5 +540,5 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    changed.add(s);
   }
  }
- return {mesh,treatedAt,visibleMark,cleanAt,show,overview,hasDirt,reset,snapshot,restore};
+ return {mesh,primary,treatedAt,visibleMark,cleanAt,show,overview,hasDirt,reset,snapshot,restore};
 }
