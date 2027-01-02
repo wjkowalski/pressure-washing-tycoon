@@ -84,7 +84,10 @@ dialog button:hover{color:#102c1d;background:#ffe2a8}
 #offers{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #offers a{display:flex;align-items:center;gap:13px;color:white;text-decoration:none;background:#1f3630;padding:8px;border-radius:9px;border:1px solid var(--edge)}
 #offers a[aria-current],#offers a:hover,#offers a:focus-visible{background:#29453c;border-color:var(--gold)}
-#offers canvas{background:#10241e;border-radius:6px;width:30%;object-fit:contain;height:clamp(48px,9.8vh,76px)}
+#offers .jobPreview{flex:0 0 30%;min-width:86px;background:#10241e;border-radius:6px;text-align:center;padding:3px}
+#offers canvas{display:block;width:100%;object-fit:contain;height:clamp(42px,7vh,60px)}
+#offers .jobRating{font-size:12px;color:#a7bcb3;line-height:20px;white-space:nowrap}
+#offers .jobRating.rated{color:var(--gold);font-size:16px;letter-spacing:1px}
 #offers b,#offers span{display:block}
 #offers b{font-size:16px;letter-spacing:-.025em}
 #offers span{font-size:13px;color:#d2dfdc}
@@ -397,7 +400,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="gum">5 pieces of gum</span></div>
-<div id="version">Version 0.1.8</div>
+<div id="version">Version 0.1.9</div>
 </main>
 <dialog id="saves" aria-labelledby="savesTitle">
 <small>Pressure Washing Tycoon · 3D</small><h2 id="savesTitle">Save / Load</h2>
@@ -483,6 +486,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=0.1.8"></script>
+<script type="module" src="./game.js?v=0.1.9"></script>
 </body>
 </html>

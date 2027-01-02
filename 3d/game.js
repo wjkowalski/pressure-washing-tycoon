@@ -1,9 +1,9 @@
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.8';
-import {scatterDebris} from './debris.js?v=0.1.8';
-import {floorBand} from './campaign.js?v=0.1.8';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.8';
-import {landmark} from './locations.js?v=0.1.8';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.8';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.9';
+import {scatterDebris} from './debris.js?v=0.1.9';
+import {floorBand} from './campaign.js?v=0.1.9';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.9';
+import {landmark} from './locations.js?v=0.1.9';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.9';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1193,7 +1193,12 @@ function setupBoard(){
    const line=document.createElement(tag);line.textContent=value;copy.append(line);
   }
   copy.append(document.createElement('strong'));
-  a.append(thumb.canvas,copy);$('offers').append(a);
+  const preview=document.createElement('div'),rating=document.createElement('span');
+  preview.className='jobPreview';
+  rating.className='jobRating';
+  rating.setAttribute('role','img');
+  preview.append(thumb.canvas,rating);
+  a.append(preview,copy);$('offers').append(a);
  }
 }
 // Store only the job and the incident, with the same hundredths of prestige
@@ -1277,8 +1282,14 @@ function updateAvailability(){
  $('bestStreak').textContent=bestStreak();
  $('boardPrestige').textContent='Your prestige · '+points(ledger.prestige);
  const score=reviewScore();
+ const ratings=new Map(ledger.reviews.map(r=>[r.job,r.stars]));
  for(const a of $('offers').querySelectorAll('a')){
   const job=jobs[Number(a.dataset.id)-1],terms=requirements(job,score);
+  const stars=ratings.get(job.id),rating=a.querySelector('.jobRating');
+  rating.textContent=stars?starText(stars):'Not rated';
+  rating.classList.toggle('rated',!!stars);
+  rating.title=stars?'Your latest rating · '+stars+' out of 5 stars':'No customer review yet';
+  rating.setAttribute('aria-label',rating.title);
   const locked=terms.some(([,met])=>!met);
   const label=terms.map(([text,met])=>text+(locked&&met?' ✓':'')).join(' · ');
   a.querySelector('strong').textContent=job.id===1?'Starter · Always open':(locked?'Requires ':'Unlocked · ')+label;
