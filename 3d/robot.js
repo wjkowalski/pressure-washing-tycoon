@@ -1,4 +1,4 @@
-import {floorBand} from './campaign.js?v=0.1.22';
+import {floorBand} from './campaign.js?v=0.1.23';
 
 // Pairs of crossings delimit the washable parts of a horizontal pass.
 export function rowCuts(site,z){
@@ -119,18 +119,25 @@ export function spotFinder(site,dirty){
  }
  const dirs=[1,stride,-1,-stride],via=new Uint8Array(grid.length),queue=new Int32Array(grid.length);
  const point=p=>({x:left+(p%stride-.5)*dx,z:top+(Math.floor(p/stride)-.5)*dz});
- return ({x,z})=>{
-  const start=(Math.floor((z-top)/dz)+1)*stride+Math.floor((x-left)/dx)+1;
+ const cell=({x,z})=>(Math.floor((z-top)/dz)+1)*stride+Math.floor((x-left)/dx)+1;
+ return ({x,z},gums=[])=>{
+  const start=cell({x,z});
+  // Gum targets belong to this search only. A robot without a scraper
+  // can already have marked the paving underneath them as clean.
+  const gumCells=new Map();
+  gums.forEach((g,i)=>{if(g.visible)gumCells.set(cell(g.position),i)});
   const route=[{x,z}];
   let size=1;
   queue[0]=start;via[start]=5;
   for(let i=0;i<size;i++){
    const p=queue[i];
-   if(grid[p]===1){
+   const gum=gumCells.get(p);
+   if(grid[p]===1||gum!==undefined){
     const target=point(p);
-    if(dirty(target)){
+    if(gum!==undefined||dirty(target)){
+     if(gum!==undefined)target.gum=gum;
      // Lift the brush and back off before a second pass on the same spot.
-     if(p===start&&Math.hypot(target.x-x,target.z-z)<.001){
+     if(gum===undefined&&p===start&&Math.hypot(target.x-x,target.z-z)<.001){
       const step=dirs.find(d=>grid[p+d]);
       if(step)route.push({...point(p+step),dry:true});
      }

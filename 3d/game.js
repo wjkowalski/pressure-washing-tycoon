@@ -1,11 +1,11 @@
-import {randomRun,lettering,rowCuts,spiralRoute,spotFinder} from './robot.js?v=0.1.22';
-import {openScores} from './leaderboard.js?v=0.1.22';
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.22';
-import {scatterDebris} from './debris.js?v=0.1.22';
-import {floorBand} from './campaign.js?v=0.1.22';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.22';
-import {landmark} from './locations.js?v=0.1.22';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.22';
+import {randomRun,lettering,rowCuts,spiralRoute,spotFinder} from './robot.js?v=0.1.23';
+import {openScores} from './leaderboard.js?v=0.1.23';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.23';
+import {scatterDebris} from './debris.js?v=0.1.23';
+import {floorBand} from './campaign.js?v=0.1.23';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.23';
+import {landmark} from './locations.js?v=0.1.23';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.23';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -868,14 +868,22 @@ function wash(hit,dt,now,robot=null,stroke=null,dispense=false){
  workChanged=true;
  return lifted;
 }
-function scrape(hit){
+function scrape(hit,robot=null){
+ let removed=false;
  for(const g of gums){
-  if(!g.visible||Math.hypot(g.position.x-player.x,g.position.z-player.z)>.5||g.position.distanceTo(hit)>.128)continue;
-  g.visible=false;gpu.shadowMap.needsUpdate=true;
-  if(!gums.some(p=>p.visible))swapTool();
-  return true;
+  if(!g.visible)continue;
+  if(robot){
+   // The blade spans the washing head and cannot reach onto a different step.
+   if(Math.abs(g.position.y-hit.y)>.06||g.position.distanceTo(hit)>robot.radius+.04)continue;
+  }else if(Math.hypot(g.position.x-player.x,g.position.z-player.z)>.5||g.position.distanceTo(hit)>.128)continue;
+  g.visible=false;removed=true;
+  if(!robot)break;
  }
- return false;
+ if(removed){
+  gpu.shadowMap.needsUpdate=true;
+  if(!robot&&!remainingGum())swapTool();
+ }
+ return removed;
 }
 function remainingGum(){return gums.reduce((sum,p)=>sum+Number(p.visible),0)}
 // A weighted area total can round to the full area with a speck still
@@ -1682,10 +1690,11 @@ const costs={
  sprayer:[75,175,650,1800,5400,15700,43000,112000,280000],
  nozzle:[75,210,710,2000,6100,16200,46000,116000,289000],
  hose:[75],blower:[250],detergent:[75],degreaser:[125],mossRemover:[125],scaleRemover:[125],magick:[1000],
- robot:[10000],robotSpeed:[10000,20000],robotSize:[10000,20000],robotSpot:[10000],robotFoam:[10000],pack:[18000,39000,85000],specs:[499999.95]
+ robot:[10000],robotSpeed:[10000,20000],robotSize:[10000,20000],robotSpot:[10000],robotFoam:[10000],robotScraper:[10000],
+ pack:[18000,39000,85000],specs:[499999.95]
 };
 const robotSpeeds=[.25,.95,1.45],robotWidths=[48,70,94];
-const robotUpgrade=item=>item==='robotSpeed'||item==='robotSize'||item==='robotSpot'||item==='robotFoam';
+const robotUpgrade=item=>item.startsWith('robot')&&item!=='robot';
 const patterns=[
  {name:'Round',width:1,depth:1,force:1,color:0xffb837},
  {name:'Focused jet',width:.47,depth:.47,force:3,color:0xff5932},
@@ -1846,7 +1855,7 @@ function buy(item){
  }else if(item==='magick'){
   gear.magick=1;ledger.magickLeft=magickSeconds;
  }else if(item==='robot'){
-  ledger.robots=[...ledger.robots,{robotSpeed:0,robotSize:0,robotSpot:0,robotFoam:0}];
+  ledger.robots=[...ledger.robots,{robotSpeed:0,robotSize:0,robotSpot:0,robotFoam:0,robotScraper:0}];
  }else if(robotUpgrade(item)){
   ledger.robots=ledger.robots.map((r,i)=>i===target?{...r,[item]:before+1}:r);
  }else gear[item]++;
@@ -1868,6 +1877,7 @@ function buy(item){
   item==='robotSize'?name+' now washes a '+robotWidths[itemLevel(item)]+' cm wide path.':
   item==='robotSpot'?name+' can now Spot Clean. Press P to run it on a ground job.':
   item==='robotFoam'?name+' now sprays foam on stubborn stains before washing.':
+  item==='robotScraper'?name+' now scrapes up chewing gum automatically.':
   item==='blower'?'Leaf Blower ready · G to equip. Hitting a pedestrian costs 0.25 prestige.':
   item==='magick'?'Stain-Away ready · M to select or switch back to water.':
   cleaners[item]?cleaners[item].name+' selected · F for foam or water. C to change cleaner.':
@@ -2010,8 +2020,7 @@ $('nozzleMode').onclick=cycleNozzle;
 $('lock').onclick=toggleLock;
 
 
-// An independent floor washer. The player's gun, backpack,
-// detergent and scraper are never used by the robot.
+// Each floor washer uses its own equipment and leaves the player's tools alone.
 const bots=[];
 const robotColors=['#ffad18','#55c8ff','#ff79b4','#84e795','#c29aff','#ff7758','#e1ed66','#edf5ff'];
 const robotColor=i=>robotColors[i%robotColors.length];
@@ -2113,7 +2122,12 @@ function buildRobot(index){
  disc(dispenser,.044,.066,.033,cleaners.detergent.color);
  disc(dispenser,.046,.012,.069,iron);
  fitted(dispenser,new T.BoxGeometry(.032,.021,.1),charcoal,0,.043,.075);
- return {body,head,light,dispenser};
+ const blade=new T.Group();
+ body.add(blade);
+ for(const side of [-1,1])fitted(blade,new T.BoxGeometry(.026,.025,.11),charcoal,side*.12,.061,.172);
+ fitted(blade,new T.BoxGeometry(.42,.065,.012),iron,0,.035,.218).rotation.x=-.55;
+ fitted(blade,new T.BoxGeometry(.43,.009,.018),0xe3ebed,0,.006,.236);
+ return {body,head,light,dispenser,blade};
 }
 function robotSpray(bot,x,z){
  const outlet=bot.model.dispenser.localToWorld(v(0,.043,.125));
@@ -2132,7 +2146,7 @@ const isSpiral=program=>program==='outside'||program==='inside';
 let findSpot;
 function nextSpot(bot){
  findSpot??=spotFinder(site,dirtyNear);
- return findSpot(bot);
+ return findSpot(bot,ledger.robots[bot.number]?.robotScraper?gums:[]);
 }
 function dirtyNear({x,z}){
  // Overlap adjacent search cells, keeping the whole patch within even
@@ -2156,6 +2170,7 @@ function robotUI(){
  button.classList.toggle('on',bots.some(bot=>!bot.paused));
  for(const bot of bots){
   bot.model.dispenser.visible=!!ledger.robots[bot.number]?.robotFoam;
+  bot.model.blade.visible=!!ledger.robots[bot.number]?.robotScraper;
   bot.model.head.visible=!bot.paused&&!bot.route[bot.index]?.dry;
   bot.model.light.color.setHex(bot.paused?0xff8b33:0x86fff4);
  }
@@ -2189,14 +2204,16 @@ function robotFields(){
 }
 function showRobot(){
  const bot=bots[selectedRobot];
- const {robotSpeed,robotSize,robotSpot,robotFoam}=ledger.robots[selectedRobot];
+ const {robotSpeed,robotSize,robotSpot,robotFoam,robotScraper}=ledger.robots[selectedRobot];
  const complete=bot.index>=bot.route.length;
  $('robotPicker').hidden=bots.length<2;
  robotChoices($('robotPicker'));
  $('robotLevelName').textContent='Speed level '+(robotSpeed+1)+' · Size level '+(robotSize+1);
  $('robotStats').textContent=Math.round(bot.radius*200)+' cm wide · '+bot.speed+' m/s';
- $('upgradeRobot').hidden=!offer('robotSpeed')&&!offer('robotSize')&&!!robotSpot&&!!robotFoam;
- $('robotTip').textContent=robotFoam?'Foam dispenser on · Automatically treats stubborn stains.':'Stubborn stains need two passes. Spray foam first for a single pass.';
+ $('upgradeRobot').hidden=!Object.keys(costs).some(item=>robotUpgrade(item)&&offer(item));
+ $('robotTip').textContent=robotScraper?(robotFoam?'Foam dispenser on · Gum scraper on':'Gum scraper on · Removes gum as the robot passes over it.'):
+  robotFoam?'Foam dispenser on · Automatically treats stubborn stains.':'Stubborn stains need two passes. Spray foam first for a single pass.';
+ $('spotDetail').textContent=robotScraper?'Find remaining dirt and chewing gum.':'Find missed dirt and revisit stubborn stains.';
  $('spotProgram').hidden=!robotSpot;
  $('spotProgram').querySelector('input').disabled=!robotSpot;
  $('unlockSpot').hidden=!!robotSpot;
@@ -2282,7 +2299,8 @@ function runRobot(bot,dt,now){
  if(bot.paused||dt<=0||document.hidden)return;
  if(bot.program==='spot'&&now>=(bot.checkSpot||0)){
   bot.checkSpot=now+.35;
-  if(!dirtyNear(bot.route.at(-1))){
+  const goal=bot.route.at(-1);
+  if(!gums[goal.gum]?.visible&&!dirtyNear(goal)){
    bot.route=nextSpot(bot);bot.index=1;
    bot.paused=bot.route.length===1;robotUI();
    if(bot.paused)return;
@@ -2310,7 +2328,10 @@ function runRobot(bot,dt,now){
  body.rotation.y=bot.yaw;head.rotation.y+=dt*16;
  body.position.set(bot.x,floorAt(bot.x,bot.z)+.004,bot.z);
  if(target.dry)bot.lastWash=null;
- else wash(body.position,dt,now,bot,stroke);
+ else{
+  if(ledger.robots[bot.number]?.robotScraper)scrape(body.position,bot);
+  wash(body.position,dt,now,bot,stroke);
+ }
  if(advance===1){
   if(bot.program==='random'){bot.route=randomRun(site,bot);bot.index=1}
   else if(bot.program==='spot'&&bot.index===bot.route.length-1){

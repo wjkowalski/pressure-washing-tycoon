@@ -8,7 +8,9 @@ In the 3D game, buy the adjustable nozzle and press **N** or select the nozzle o
 
 Buy washing robots for $10,000 each in the store (**B**). On ground jobs, click a robot or press **P** and choose its number to program, pause or resume it. Other robots keep their own instructions. **Neat rows** follows parallel passes. **Outside in** follows the outer edge first, then spirals inward around obstacles. **Inside Out** starts at the nearest washable spot to the middle and spirals out to the edges. **Random** changes direction as it goes. **Write words** washes a short message into a patch of grime and stops. Use letters, numbers and spaces. Longer messages need more space. Robots need two passes on stubborn stains unless the stains have been foamed first.
 
-Choose a robot under **Upgrades for** in the store or open **Upgrades** from its controls. **Spot Clean** costs $10,000 per robot. Select it in the robot panel to seek out remaining dirt, revisit stubborn stains and stop when the ground is clean. Gum still needs the scraper.
+Choose a robot under **Upgrades for** in the store or open **Upgrades** from its controls. **Spot Clean** costs $10,000 per robot. Select it in the robot panel to seek out remaining dirt, revisit stubborn stains and stop when the ground is clean. With the **Gum scraper** installed, Spot Clean also seeks out remaining chewing gum.
+
+The **Gum scraper** costs $10,000 per robot. It automatically removes chewing gum as the robot washes over it in any program. You can still use your hand scraper.
 
 The **Foam dispenser** costs $10,000 per robot. It automatically sprays foam on untreated stubborn stains ahead of the brush in every program. The robot can then remove them in one pass using its own foam supply.
 
