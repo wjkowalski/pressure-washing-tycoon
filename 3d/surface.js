@@ -66,10 +66,12 @@ function clip(points,axis,k,s){
 const colors={wood:'#a76937',brick:'#aa623f',tile:'#b6c7c9',stone:'#dbcaaa',metal:'#88a4ac',concrete:'#c8c4ba',
  pool:'#75bdc3',court:'#b76337',tennis:'#308283',road:'#54585b',mosaic:'#4d9fa0',steps:'#c9baa1',helipad:'#62737c',
  runway:'#72767c',dam:'#b1b1ae',ship:'#9b4942',booster:'#eaede6',basilica:'#eadbc2',pyramid:'#d5aa62'};
+// The repeating six-metre brick texture fits 17 bricks across and 34 rows.
+export const brickSize=[6/17,6/34];
 function tiles(job,canvas,slice){
  const ctx=canvas(768),mat=job.material;
  ctx.fillStyle=colors[mat]||'#ccc5b5';ctx.fillRect(0,0,768,768);
- const sizes={wood:[6,.19],brick:[.36,.18],tile:[.45,.45],stone:[.84,.56],metal:[1.48,.97],pool:[.15,.15],
+ const sizes={wood:[6,.19],brick:brickSize,tile:[.45,.45],stone:[.84,.56],metal:[1.48,.97],pool:[.15,.15],
   mosaic:[.22,.22],steps:[1.12,.78],dam:[3,2],booster:[3,3],ship:[3,1.5],pyramid:[1.5,.75],basilica:[1.2,.74]};
  if(!['road','court','tennis','helipad','runway'].includes(mat)){
   const [w,h]=sizes[mat]||[2,2],rows=2*Math.max(1,Math.round(3/h)),dy=768/rows,dx=768/Math.round(6/w);

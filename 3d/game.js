@@ -1,9 +1,9 @@
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.13';
-import {scatterDebris} from './debris.js?v=0.1.13';
-import {floorBand} from './campaign.js?v=0.1.13';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.13';
-import {landmark} from './locations.js?v=0.1.13';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.13';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.14';
+import {scatterDebris} from './debris.js?v=0.1.14';
+import {floorBand} from './campaign.js?v=0.1.14';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.14';
+import {landmark} from './locations.js?v=0.1.14';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.14';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -646,11 +646,20 @@ function workMesh(material){
  face.setAttribute('uv',new T.Float32BufferAttribute(uv,2));face.computeVertexNormals();
  return new T.Mesh(face,material);
 }
+const brick=large?brickSize:[.245,.128];
+function inBrickJoint(x,y){
+ // The tiled ground texture flips vertically. Odd rows shift half a brick.
+ const row=(large?-1:1)*(y+.5)/(ppm*brick[1]);
+ const col=(x+.5)/(ppm*brick[0])+(Math.floor(row)&1)*.5;
+ const halfJoint=Math.max(.006,.5/ppm);
+ return Math.abs(row-Math.round(row))*brick[1]<=halfJoint||
+  Math.abs(col-Math.round(col))*brick[0]<=halfJoint;
+}
 function paving(layer){
  const w=width,h=height,mat=site.material;
  const tile=slice(mat==='asphalt'?4:3).canvas;
  if(id===1){layer.drawImage(tile,0,0,w,h);return}
- const [dx,dz]=({stone:[.45,.30],tile:[.48,.48],brick:[.245,.128],steps:[.76,.5],paving:[1,1]})[mat]||[1.48,1.48];
+ const [dx,dz]=({stone:[.45,.30],tile:[.48,.48],brick,steps:[.76,.5],paving:[1,1]})[mat]||[1.48,1.48];
  const a=(id===3?drive.jamb:dx)*ppm,b=(id===3?drive.street/3:dz)*ppm;
  for(let j=0;j<h;j+=ppm*2)for(let i=0;i<w;i+=ppm*2)layer.drawImage(tile,i,j,ppm*2,ppm*2);
  if(mat==='asphalt'){
@@ -778,6 +787,9 @@ function treatedTarget(point){
 }
 function wash(hit,dt,now,brush=0){
  const foamPass=!brush&&soaping,instant=!brush&&magick;
+ const {fine,pinpoint}=brush?patterns[0]:patterns[mode];
+ const joints=pinpoint&&site.material==='brick'&&!foamPass;
+ const offset=pinpoint ? .5 : 0;
  const product=cleaners[ledger.cleaner].code;
  const a=!brush&&lastHit&&lastHit.distanceTo(hit)<.52?lastHit:hit,b=hit;
  const u=(a.x-xmin)*ppm,o=(a.z-zmin)*ppm,end=(b.x-xmin)*ppm,bot=(b.z-zmin)*ppm;
@@ -797,7 +809,7 @@ function wash(hit,dt,now,brush=0){
  let lifted=0;
  for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
   const i=y*width+x;if(!large&&!hardness[i])continue;
-  const across=((x-u)*c-(y-o)*s)/rx,along=((x-u)*s+(y-o)*c)/rz;
+  const across=((x+offset-u)*c-(y+offset-o)*s)/rx,along=((x+offset-u)*s+(y+offset-o)*c)/rz;
   const t=len2>0?clamp((across*dx+along*dz)/len2):0;
   const f=1-(across-dx*t)**2-(along-dz*t)**2;
   if(f<=0)continue;
@@ -810,7 +822,9 @@ function wash(hit,dt,now,brush=0){
   if(!assisted&&range>=1.5)continue;
   const pressure=assisted?1-.5*clamp((range-reach)/(foamReach-reach)):clamp((1.5-range)/(1.5-reach));
   const max=assisted||range<=reach?1:.78*pressure;
-  const energy=dt*force*clamp(f*2)*pressure/frames;
+  // Mist spreads its pressure gently. The pinpoint jet scours the mortar.
+  const falloff=fine ? .42*f : clamp(f*2);
+  const energy=dt*force*falloff*pressure/frames*(joints&&inBrickJoint(x,y)?2:1);
   if(large){
    const step=sections.cleanAt(x,y,energy,max,now,foamPass?f:0,instant,product);
    lifted+=step;done+=step;wetUntil=now+1.88;continue;
@@ -968,6 +982,7 @@ function sprayFX(hit,dt,time){
  const axis=hit.point.clone().sub(origin),side=v(1,0,0).applyQuaternion(cam.quaternion);
  const up=hit.target&&!high?v(Math.sin(player.yaw),0,Math.cos(player.yaw)):axis.clone().cross(side).normalize();
  const width=nozzleWidth(),depth=nozzleDepth();
+ const {fine,pinpoint}=patterns[mode];
  if(soaping){
   const travel=time*5.2/Math.max(.7,axis.length());
   const p=v();
@@ -982,12 +997,13 @@ function sprayFX(hit,dt,time){
   frothGeo.attributes.position.needsUpdate=true;
  }
  // Keep the edges of upgraded sprays visible all the way to the surface.
- const rays=Math.min(240,84+Math.round(110*Math.max(0,width-.15)));
+ const rays=fine?240:pinpoint?16:Math.min(240,84+Math.round(110*Math.max(0,width-.15)));
  jets.setDrawRange(0,2*rays);
  for(let i=0;i<rays;i++){
   if(soaping&&(i>=16||!walker?.root.visible||walker.complained))break;
-  const rim=i>=rays-24;
-  const t=rand()**1.8,e=rim?1:Math.min(1,t+.09+rand()*.45);
+  const rim=!fine&&!pinpoint&&i>=rays-24;
+  const t=fine?rand():rand()**1.8;
+  const e=fine?Math.min(1,t+.013+rand()*.027):rim||pinpoint?1:Math.min(1,t+.09+rand()*.45);
   // Sample the actual spray cone as well as the centreline, including a wide fan.
   const fringe=dt>0&&i<16&&walker?.root.visible&&!walker.complained;
   const a=fringe?i*PI/4:rim?(i+rand()*.4)*PI/12:rand()*PI*2;
@@ -1006,12 +1022,13 @@ function sprayFX(hit,dt,time){
   origin.clone().addScaledVector(flow,t).toArray(lines,i*6);
   origin.clone().addScaledVector(flow,e).toArray(lines,i*6+3);
  }
- for(let i=0;i<(soaping?7:14);i++){
-  const vel=v(rand()-.5,rand()-.5,rand()-.5).multiplyScalar(soaping?1.45:2.8);
-  vel.addScaledVector(hit.normal,soaping ? .38+rand()*.74:1.7+rand()*1.4);
-  const a=rand()*PI*2,r=rand()*.85;
+ const scatter=soaping?1.45:(fine||pinpoint) ? .8 : 2.8;
+ for(let i=0;i<(soaping?7:pinpoint?4:14);i++){
+  const vel=v(rand()-.5,rand()-.5,rand()-.5).multiplyScalar(scatter);
+  vel.addScaledVector(hit.normal,soaping||fine ? .38+rand()*.74:1.7+rand()*1.4);
+  const a=rand()*PI*2,r=fine?Math.sqrt(rand()):rand()*.85;
   const pos=hit.point.clone().addScaledVector(side,width*r*Math.cos(a)).addScaledVector(up,depth*r*Math.sin(a));
-  specks.push({pos,vel,life:.12+rand()*.25,puff:i<3,suds:soaping});
+  specks.push({pos,vel,life:.12+rand()*.25,puff:!pinpoint&&i<3,suds:soaping});
  }
  if(specks.length>particleCount)specks.splice(0,specks.length-particleCount);
  if(!soaping)jets.attributes.position.needsUpdate=true;
@@ -1592,8 +1609,7 @@ function restoreGame(game){
  else say('Game loaded');
 }
 
-// Same prices and nozzle profiles as the campaign. Purchases are part of the
-// current 3D account, while the hose connection and trigger are per visit.
+// Purchases stay on the 3D account. The hose connection and trigger are per visit.
 const shop=$('shop');
 const foamUses={
  detergent:'Everyday grime, mud, food and fruit',
@@ -1617,18 +1633,21 @@ const costs={
 const patterns=[
  {name:'Round',width:1,depth:1,force:1,color:0xffb837},
  {name:'Focused jet',width:.47,depth:.47,force:3,color:0xff5932},
- {name:'Wide fan',width:1.85,depth:.51,force:.68,color:0x56c9ef}
+ {name:'Wide fan',width:1.85,depth:.51,force:.68,color:0x56c9ef},
+ {name:'Mister',width:2.15,depth:1.4,force:1,color:0x78f1cd,fine:true},
+ {name:'Pinpoint',force:5,color:0xce8cff,pinpoint:true}
 ];
 const gear=Object.fromEntries(Object.keys(costs).map(item=>[item,0]));
 let mode=0,locked=false,connected=false,soaping=false,magick=false;
 const power=()=>1+.5*gear.sprayer;
 const widthScale=()=>1+.4*gear.nozzle;
 function nozzleWidth(){
+ // Keep the jet narrow at every upgrade, but always hit a surface sample.
+ if(patterns[mode].pinpoint)return Math.max(.012,1/ppm);
  const w=.15*widthScale()*patterns[mode].width;
- // Keep even the widest foam fan inside the 1.5 m working distance.
- return soaping?w+Math.min(.5*w,.2):w;
+ return soaping?Math.min(1.5,w+Math.min(.5*w,.2)):w;
 }
-const nozzleDepth=()=>.15*widthScale()*patterns[mode].depth*(soaping?1.5:1);
+const nozzleDepth=()=>patterns[mode].pinpoint?nozzleWidth():.15*widthScale()*patterns[mode].depth*(soaping?1.5:1);
 const streamPower=()=>patterns[mode].force*power()*(connected?1:.8);
 const fullReach=()=>.5*Math.min(1,streamPower());
 // Keep the 60-unit bottle used in existing saves. Only the flow changes.
@@ -1709,7 +1728,7 @@ function displayShop(message=''){
  const boost=(value,step)=>'×'+value.toFixed(1)+' → ×'+(value+step).toFixed(1);
  $('sprayerInfo').textContent=!gear.sprayer?'50% more cleaning power. Level 2 adds spray lock.':
   offer('sprayer')?'Power '+boost(power(),.5)+(gear.sprayer===1?'. Unlock spray lock with L.':'. Spray lock available.'):'Power ×'+power()+' with spray lock.';
- $('nozzleInfo').textContent=!gear.nozzle?'40% wider spray. Press N for round, focused jet or wide fan.':
+ $('nozzleInfo').textContent=!gear.nozzle?'40% wider spray. Press N for Round, Focused jet, Wide fan, Mister or Pinpoint.':
   offer('nozzle')?'Spray width '+boost(widthScale(),.4)+'. N changes the shape.':'Maximum spray width. N changes the shape.';
  $('hoseInfo').textContent=connected?'Connected at full pressure for this job.':'Unlimited water at full pressure. Press R to connect at each job.';
  $('shopMessage').textContent=!stored?'Browser storage unavailable. Purchases are disabled.':message||'Equipment stays with you between jobs.';
