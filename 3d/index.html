@@ -35,7 +35,12 @@ h1{font-size:clamp(18px,2vw,32px);margin:2px 0 0;letter-spacing:-.04em;line-heig
 .stats b{font-variant-numeric:tabular-nums}
 .track{height:6px;background:#ffffff40;border-radius:3px;overflow:hidden}
 .track i{display:block;background:var(--gold);height:100%;width:100%;transform-origin:left}
-#bill{justify-self:center}
+#bill{justify-self:center;display:grid;justify-items:center;gap:6px}
+.careerRating{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;line-height:22px;white-space:nowrap;color:var(--gold);background:#10241d;padding:2px 12px;border-radius:16px;pointer-events:none}
+.careerRating b{color:#fff;font-size:17px}
+body:has(dialog[open]) #bill .careerRating{visibility:hidden}
+dialog[id][open]{top:34px;max-height:min(94dvh,100dvh - 44px)}
+dialog .careerRating{position:fixed;top:4px;left:50%;transform:translateX(-50%)}
 #invoice{pointer-events:auto;gap:10px;padding:9px 16px 9px 10px;border:1px solid #ffeead69;border-radius:9px;box-shadow:0 3px 10px #051a1626;color:#ffe3a1;background:#10241def;font-size:15px;font-weight:700}
 #invoice:hover{background:#304738}
 #invoice kbd{color:#17241a;background:var(--gold);border:0;font-weight:800;font-size:14px;padding:3px 8px}
@@ -373,7 +378,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <canvas id="play" tabindex="0" aria-label="Ortiz Bodega, first-person pressure washing. Click to control the camera. Arrow keys also turn the camera."></canvas>
 <header>
 <div><small id="number">Job 01 &nbsp; / &nbsp; 4 m²</small><h1 id="title">Ortiz Bodega</h1><span id="surface">Sidewalk</span></div>
-<div id="bill"><button id="invoice"><kbd>I</kbd> Send invoice</button></div>
+<div id="bill"><span class="careerRating">★ <b>—</b> / 5</span><button id="invoice"><kbd>I</kbd> Send invoice</button></div>
 <div id="tank"><div class="stats"><span id="kind">Backpack</span><b id="remaining">100%</b></div><div class="track"><i id="water"></i></div>
 <div id="foamGauge" hidden><div class="stats"><span id="foamName">Eco Detergent</span><b id="foamRemaining"></b></div><div class="track"><i id="foamMeter"></i></div></div>
 <div id="magickGauge" hidden><div class="stats"><span>Stain-Away</span><b id="magickRemaining"></b></div><div class="track"><i id="magickMeter"></i></div></div></div>
@@ -390,7 +395,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="gum">5 pieces of gum</span></div>
-<div id="version">Version 0.1.4</div>
+<div id="version">Version 0.1.5</div>
 </main>
 <dialog id="saves" aria-labelledby="savesTitle">
 <small>Pressure Washing Tycoon · 3D</small><h2 id="savesTitle">Save / Load</h2>
@@ -476,6 +481,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=0.1.4"></script>
+<script type="module" src="./game.js?v=0.1.5"></script>
 </body>
 </html>

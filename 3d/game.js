@@ -1,9 +1,9 @@
-import {customerReview,starText,openReviews} from './reviews.js?v=0.1.4';
-import {scatterDebris} from './debris.js?v=0.1.4';
-import {floorBand} from './campaign.js?v=0.1.4';
-import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.4';
-import {landmark} from './locations.js?v=0.1.4';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.4';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.5';
+import {scatterDebris} from './debris.js?v=0.1.5';
+import {floorBand} from './campaign.js?v=0.1.5';
+import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.5';
+import {landmark} from './locations.js?v=0.1.5';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.5';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1332,7 +1332,16 @@ const bookKey='pwt.3d.accounts.1';
 const money=n=>'$'+(n/100).toLocaleString('en-US',{minimumFractionDigits:n%100?2:0,maximumFractionDigits:2});
 const points=n=>String(n/100);
 let ledger={cash:0,prestige:0},receipt=null,stored=true;
+// Native dialogs sit above the game, so give each one the same fixed readout.
+const ratingBadge=document.querySelector('#bill .careerRating');
+for(const dialog of document.querySelectorAll('dialog'))dialog.append(ratingBadge.cloneNode(true));
+const ratingBadges=document.querySelectorAll('.careerRating');
 function balances(){
+ const score=averageRating(ledger.reviews);
+ for(const badge of ratingBadges){
+  badge.querySelector('b').textContent=score;
+  badge.setAttribute('aria-label',score==='—'?'No customer ratings yet':'Average customer rating '+score+' out of 5');
+ }
  $('cash').textContent=money(ledger.cash);
  $('prestige').textContent=points(ledger.prestige);
 }

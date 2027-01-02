@@ -187,15 +187,19 @@ function ownerReply(container,review,save){
  show();
 }
 
+export function averageRating(reviews){
+ return reviews.length?(reviews.reduce((sum,r)=>sum+r.stars,0)/reviews.length).toFixed(1):'—';
+}
+
 export function openReviews(reviews,jobs,money,saveReply,startAt){
  const dialog=$('reviewBoard'),list=$('reviewList'),ratings=$('ratings');
  const counts=[0,0,0,0,0,0];
- let total=0,tips=0,filter=0;
+ let tips=0,filter=0;
  for(const review of reviews){
-  counts[review.stars]++;total+=review.stars;tips+=review.tip;
+  counts[review.stars]++;tips+=review.tip;
  }
  const n=reviews.length;
- $('meanScore').textContent=n?(total/n).toFixed(1):'—';
+ $('meanScore').textContent=averageRating(reviews);
  $('reviewCount').textContent=n+' customer review'+(n===1?'':'s');
  $('tipsTotal').textContent=money(tips);
  ratings.replaceChildren();
