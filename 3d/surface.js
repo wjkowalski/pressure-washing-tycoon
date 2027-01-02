@@ -453,7 +453,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   const tile=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
   return !!tile?.foam?.image.data[x%res+(z%res)*res];
  }
- function cleanAt(x,z,energy,limit,now,foamFalloff,instant,product){
+ function cleanAt(x,z,energy,limit,now,foamFalloff,lift,product){
   const s=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
   if(!s)return 0;
   if(!s.values)prepare(s);
@@ -462,7 +462,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   if(foamFalloff&&!s.foam)addFoam(s);
   if(s.foam){
    const applied=s.foam.image.data;
-   const cover=instant?0:foamAt(x,z,foamFalloff,applied[k],energy);
+   const cover=lift?0:foamAt(x,z,foamFalloff,applied[k],energy);
    if(cover!==applied[k]){applied[k]=cover;s.foamy=true;changed.add(s)}
    if(foamFalloff){
     if(cover&&(s.product?.[k]||0)!==product){
@@ -473,9 +473,9 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    }
   }
   if(old===255)return 0;
-  if(!instant)energy*=rinseRate(depositAt(x,z),s.foam?.image.data[k],s.product?.[k]);
+  if(!lift)energy*=rinseRate(depositAt(x,z),s.foam?.image.data[k],s.product?.[k]);
   s.wet.value=now;
-  const next=instant?255:Math.min(limit*255,old+energy*(.55+((x*293^z*317)&255)*.0027)*255);
+  const next=lift?Math.min(255,old+lift*255):Math.min(limit*255,old+energy*(.55+((x*293^z*317)&255)*.0027)*255);
   if(next<=old)return 0;
   s.values[k]=next>242&&limit===1?255:Math.max(2,Math.round(next));
   changed.add(s);

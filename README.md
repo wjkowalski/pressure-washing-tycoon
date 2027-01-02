@@ -6,9 +6,11 @@
 
 In the 3D game, buy the adjustable nozzle and press **N** or select the nozzle on screen to cycle through Round, Focused jet, Wide fan, Mister and Pinpoint. Mister spreads a fine spray over a wide area. Pinpoint concentrates pressure in the joints between bricks and stays narrow as you upgrade.
 
-On ground jobs, click the washing robot or press **P** to program it, pause it or resume it. **Neat rows** follows parallel passes. **Random** changes direction as it goes. **Write words** washes a short message into a patch of grime and stops. Use letters, numbers and spaces. Longer messages need more space. Select **Upgrades** to buy **Robot speed** and **Robot size** independently. Speed starts at 0.25 metres per second and increases to 0.95 and then 1.45. Size increases the cleaning width from 48 to 70 and then 94 centimetres. Each has two upgrades costing $10,000 and $20,000. **R** still refills the tank or connects the hose.
+Buy washing robots for $10,000 each in the store (**B**). On ground jobs, click a robot or press **P** and choose its number to program, pause or resume it. Other robots keep their own instructions. **Neat rows** follows parallel passes. **Random** changes direction as it goes. **Write words** washes a short message into a patch of grime and stops. Use letters, numbers and spaces. Longer messages need more space. Robots need two passes on stubborn stains unless you spray foam on them first.
 
-Open **Save / Load** to see your saved games. Click a name to select it for an update or click **Load** beside it to resume. Saves stay in this browser.
+Choose a robot under **Upgrades for** in the store or open **Upgrades** from its controls. Each robot has its own **Robot speed** and **Robot size** upgrades. Speed starts at 0.25 metres per second and increases to 0.95 and then 1.45. Size increases the cleaning width from 48 to 70 and then 94 centimetres. Each has two upgrades costing $10,000 and $20,000. **R** still refills the tank or connects the hose.
+
+Open **Save / Load** to see your saved games. Click a name to select it for an update or click **Load** beside it to resume. Saves include each robot’s progress and settings and stay in this browser.
 
 The [public 3D leaderboard](https://wjkowalski.github.io/pressure-washing-tycoon/3d/#scores) ranks the best 100 nicknames by prestige, then by the number of distinct paid jobs. After a paid job, choose a public nickname and click **Post score**. Scores are self-reported. Only the nickname, prestige and job count are submitted. No sign-in is required.
 

@@ -1,4 +1,4 @@
-import {floorBand} from './campaign.js?v=0.1.17';
+import {floorBand} from './campaign.js?v=0.1.18';
 
 // Sample along the run, not just at its end, so a turn cannot cut across a bed.
 export function randomRun(site,bot){
