@@ -1,9 +1,9 @@
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.5';
-import {scatterDebris} from './debris.js?v=0.1.5';
-import {floorBand} from './campaign.js?v=0.1.5';
-import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.5';
-import {landmark} from './locations.js?v=0.1.5';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.5';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.6';
+import {scatterDebris} from './debris.js?v=0.1.6';
+import {floorBand} from './campaign.js?v=0.1.6';
+import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.6';
+import {landmark} from './locations.js?v=0.1.6';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.6';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1335,12 +1335,19 @@ let ledger={cash:0,prestige:0},receipt=null,stored=true;
 // Native dialogs sit above the game, so give each one the same fixed readout.
 const ratingBadge=document.querySelector('#bill .careerRating');
 for(const dialog of document.querySelectorAll('dialog'))dialog.append(ratingBadge.cloneNode(true));
-const ratingBadges=document.querySelectorAll('.careerRating');
+const ratingBadges=document.querySelectorAll('.careerRating'),reviewBoard=$('reviewBoard');
+for(const badge of ratingBadges){
+ if(reviewBoard.contains(badge)){
+  badge.disabled=true;
+  badge.removeAttribute('title');
+ }else badge.onclick=showCustomerReviews;
+}
 function balances(){
  const score=averageRating(ledger.reviews);
  for(const badge of ratingBadges){
   badge.querySelector('b').textContent=score;
-  badge.setAttribute('aria-label',score==='—'?'No customer ratings yet':'Average customer rating '+score+' out of 5');
+  const rating=score==='—'?'No customer ratings yet':'Average customer rating '+score+' out of 5';
+  badge.setAttribute('aria-label',badge.disabled?rating:'Open customer reviews. '+rating);
  }
  $('cash').textContent=money(ledger.cash);
  $('prestige').textContent=points(ledger.prestige);
@@ -1439,7 +1446,16 @@ function saveReply(index,review,text){
  if(!stored)target.reply=previous;
  return stored;
 }
-$('boardReviews').onclick=()=>openReviews(ledger.reviews,jobs,money,saveReply);
+function showCustomerReviews(){
+ if(!started||reviewBoard.open)return;
+ clearInput();
+ if(document.pointerLockElement===play)document.exitPointerLock();
+ openReviews(ledger.reviews,jobs,money,saveReply);
+}
+$('boardReviews').onclick=showCustomerReviews;
+reviewBoard.onclose=()=>{
+ if(!document.querySelector('dialog[open]'))play.focus({preventScroll:true});
+};
 $('receiptReview').onclick=()=>openReviews(ledger.reviews,jobs,money,saveReply,receipt.reviewIndex);
 
 
@@ -2332,14 +2348,14 @@ function fallback(){say('Drag with the right mouse button to look around.',3)}
 document.addEventListener('pointerlockerror',fallback);
 play.oncontextmenu=e=>e.preventDefault();
 play.addEventListener('wheel',e=>{
- if(!started||finished||board.open||modal.open||shop.open||saves.open||!e.deltaY)return;
+ if(!started||finished||board.open||modal.open||shop.open||saves.open||reviewBoard.open||!e.deltaY)return;
  e.preventDefault();
  const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?play.clientHeight:1);
  cam.zoom=clamp(cam.zoom*Math.exp(-clamp(pixels,-180,180)*.002),.5,2.5);
  cam.updateProjectionMatrix();focus=true;lastView='';
 },{passive:false});
 play.onpointerdown=e=>{
- if(!started||finished||board.open||modal.open||shop.open||saves.open)return;
+ if(!started||finished||board.open||modal.open||shop.open||saves.open||reviewBoard.open)return;
  if(e.pointerType==='touch'){
   if(aimFinger!==null)return;
   e.preventDefault();aimFinger=e.pointerId;
@@ -2369,7 +2385,8 @@ function release(e){
 play.onlostpointercapture=e=>{if(e.pointerId===aimFinger)release(e)};
 document.addEventListener('pointerup',release);document.addEventListener('mouseup',release);document.addEventListener('pointercancel',release);
 document.addEventListener('keydown',e=>{
- if(!started||saves.open||$('reviewBoard').open||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(!started||saves.open||reviewBoard.open||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.code==='Space'&&e.target===ratingBadge)return;
  if(e.code==='KeyB'&&(!modal.open||finished)){
   e.preventDefault();if(!e.repeat){if(shop.open)shop.close();else openShop()}return;
  }
@@ -2521,7 +2538,7 @@ function renderJob(){
 let lastView='';
 function frame(ms){
  const dt=clamp((ms-previous)/1000,0,.06);previous=ms;
- if(!modal.open&&!board.open&&!shop.open&&!saves.open&&!finished){
+ if(!modal.open&&!board.open&&!shop.open&&!saves.open&&!reviewBoard.open&&!finished){
   const walking=stroll(dt);
   const active=(bot&&!bot.paused)||walking||flight.mode!=='ground'||usingTool()||stickX||stickY||keys.size||motorOn||filling||velocity>.001||workChanged||debris?.moving||specks.length||dirtVision()!==lastVision;
   const viewKey=[player.yaw,player.pitch,play.width,play.height,scraping,blowing,focus].join(',');
