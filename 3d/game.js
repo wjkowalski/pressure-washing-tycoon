@@ -1,9 +1,9 @@
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.6';
-import {scatterDebris} from './debris.js?v=0.1.6';
-import {floorBand} from './campaign.js?v=0.1.6';
-import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.6';
-import {landmark} from './locations.js?v=0.1.6';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.6';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.7';
+import {scatterDebris} from './debris.js?v=0.1.7';
+import {floorBand} from './campaign.js?v=0.1.7';
+import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.7';
+import {landmark} from './locations.js?v=0.1.7';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.7';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1147,13 +1147,17 @@ const targetURL=j=>{
  link.hash='';link.searchParams.set('job',j.id);return link.href;
 };
 // The starter stays open even after a prestige loss. Scores are in hundredths.
-function missingRequirements(job){
- const needs=[];
- if(job.id!==1&&ledger.prestige<job.points*100)needs.push(job.points+' prestige');
- if(needsPack(job))needs.push('a jet pack');
- return needs.join(' and ');
+// Use the same one-decimal average the player sees. No reviews yet counts as zero.
+const reviewScore=()=>Number(averageRating(ledger.reviews))||0;
+function requirements(job,score=reviewScore()){
+ const terms=[];
+ if(job.id!==1)terms.push([job.points+' prestige',ledger.prestige>=job.points*100]);
+ const stars=job.points>=300?4.5:job.points>=100?4:job.points>=50?3.5:0;
+ if(stars)terms.push([stars.toFixed(1)+' ★',score>=stars]);
+ if(job.elevated)terms.push(['Jet pack',!needsPack(job)]);
+ return terms;
 }
-const eligible=job=>!!job&&!missingRequirements(job);
+const eligible=job=>!!job&&requirements(job).every(([,met])=>met);
 function setupBoard(){
  $('title').textContent=$('siteName').textContent=site.name;
  document.title='Pressure Washing Tycoon · '+site.name;
@@ -1174,7 +1178,12 @@ function setupBoard(){
   a.href=targetURL(j);a.dataset.id=j.id;
   if(j===site){
    a.setAttribute('aria-current','page');
-   a.onclick=e=>{e.preventDefault();if(eligible(j))closeBoard()};
+   a.onclick=e=>{
+    e.preventDefault();
+    if(!eligible(j))return;
+    if(!finished)return closeBoard();
+    board.close();reset();play.focus();
+   };
   }
   const copy=document.createElement('div');
   for(const [tag,value] of [['b',padded(j.id)+' · '+j.name],['span',j.surface+(j.loose?' · '+j.loose:'')],['em',j.area.toLocaleString('en-US')+' m²  ·  '+money(quoteFor(j))+'  ·  +'+j.points+' prestige']]){
@@ -1264,9 +1273,12 @@ function updateAvailability(){
  $('currentStreak').textContent=ledger.streak;
  $('bestStreak').textContent=bestStreak();
  $('boardPrestige').textContent='Your prestige · '+points(ledger.prestige);
+ const score=reviewScore();
  for(const a of $('offers').querySelectorAll('a')){
-  const job=jobs[Number(a.dataset.id)-1],missing=missingRequirements(job),locked=!!missing;
-  a.querySelector('strong').textContent=locked?'Requires '+missing:job.id===1?'Starter · Always open':'Unlocked · '+job.points+' prestige required';
+  const job=jobs[Number(a.dataset.id)-1],terms=requirements(job,score);
+  const locked=terms.some(([,met])=>!met);
+  const label=terms.map(([text,met])=>text+(locked&&met?' ✓':'')).join(' · ');
+  a.querySelector('strong').textContent=job.id===1?'Starter · Always open':(locked?'Requires ':'Unlocked · ')+label;
   a.classList.toggle('locked',locked);
   if(locked){a.removeAttribute('href');a.setAttribute('aria-disabled','true')}
   else{a.href=targetURL(job);a.removeAttribute('aria-disabled')}
@@ -1284,6 +1296,7 @@ function openBoard(){
  clearInput();if(document.pointerLockElement===play)document.exitPointerLock();
  if(modal.open)modal.close();
  $('warning').textContent=!finished&&(done>0||remainingGum()<gums.length||(debris&&debris.remaining<debris.count))?'Switching jobs clears your progress on this job.':'Gold shows the area to wash. Missed dirt costs prestige and can cost you the entire payment.';
+ if(reviewScore()<4.5)$('warning').textContent+=' Replay an open job to improve your average. Every review counts.';
  board.showModal();
  $('offers').querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
 }
