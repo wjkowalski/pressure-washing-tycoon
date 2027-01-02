@@ -160,7 +160,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 @media(max-height:770px){#shelf article{padding:8px;gap:10px}#shelf{gap:6px;margin-top:10px}#shelf p{font-size:13px}#shopMessage{margin:8px 0}}
 @media(max-height:625px){#shelf h3{font-size:15px}#shelf article{padding-block:5px}#shelf p{font-size:12px;margin:0}#shop{padding-block:12px}#shopMessage{margin:5px 0}#resume{padding:8px}}
 #foamGauge{color:var(--foam);margin-top:10px}
-#foamGauge.low{color:#ffbe7f}
+#foamGauge.low #foamRemaining{color:#ffbe7f}
 #foamMeter{background:currentColor}
 #saveGames{color:#d5eee1}
 #saveGames:hover{color:#162e22}
@@ -397,7 +397,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="gum">5 pieces of gum</span></div>
-<div id="version">Version 0.1.7</div>
+<div id="version">Version 0.1.8</div>
 </main>
 <dialog id="saves" aria-labelledby="savesTitle">
 <small>Pressure Washing Tycoon · 3D</small><h2 id="savesTitle">Save / Load</h2>
@@ -483,6 +483,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=0.1.7"></script>
+<script type="module" src="./game.js?v=0.1.8"></script>
 </body>
 </html>

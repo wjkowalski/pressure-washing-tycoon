@@ -3,11 +3,13 @@ import * as T from './three.module.min.js';
 // The byte stored at each pixel identifies the visible mark, even on mixed jobs.
 // Keep the cleaner codes stable. Older saved foam always means Eco Detergent.
 export const cleaners={
- detergent:{code:0,name:'Eco Detergent',stock:'foamLeft',refills:'refills',color:'#9bffcd'},
- degreaser:{code:1,name:'Degreaser',stock:'greaseLeft',refills:'greaseRefills',color:'#ffd08a'},
- mossRemover:{code:2,name:'Moss Remover',stock:'mossLeft',refills:'mossRefills',color:'#c8f776'},
- scaleRemover:{code:3,name:'Scale Remover',stock:'scaleLeft',refills:'scaleRefills',color:'#a6caff'}
+ detergent:{code:0,name:'Eco Detergent',stock:'foamLeft',refills:'refills',color:'#ff71ae'},
+ degreaser:{code:1,name:'Degreaser',stock:'greaseLeft',refills:'greaseRefills',color:'#ffa338'},
+ mossRemover:{code:2,name:'Moss Remover',stock:'mossLeft',refills:'mossRefills',color:'#61e980'},
+ scaleRemover:{code:3,name:'Scale Remover',stock:'scaleLeft',refills:'scaleRefills',color:'#61b4ff'}
 };
+export const foamColors=[];
+for(const {code,color} of Object.values(cleaners))foamColors[code]=new T.Color(color);
 const soils=[
  // Mark, relative time with water, best foam (or water for loose dirt).
  ['Grime',1,'detergent'],['Grit',.85],['Dust',.7],['Muddy prints',2,'detergent'],
@@ -354,12 +356,14 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   m.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,{
     stains:{value:stains},coat:{value:tex},foamMask:section?.foamMask||{value:untouched},grit:{value:grit},ink:{value:ink},markings:{value:marks},inspect,clock,
+    productMask:section?.productMask||{value:untouched},foamColors:{value:foamColors},
     wetTime:section?.wet||{value:-9},corner:{value:new T.Vector2(section?.left||0,section?.top||0)},
     extent:{value:new T.Vector2(x1-x0,z1-z0)}
    });
    shader.vertexShader='varying vec2 surfacePos;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nsurfacePos=uv;');
    shader.fragmentShader=`varying vec2 surfacePos;
-   uniform sampler2D coat,grit,markings,stains,foamMask;
+   uniform sampler2D coat,grit,markings,stains,foamMask,productMask;
+   uniform vec3 foamColors[4];
    uniform vec2 corner,extent;
    uniform float inspect,wetTime,clock;
    uniform vec3 ink;
@@ -376,7 +380,8 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    diffuseColor.rgb=mix(soil,rinsed,smoothstep(0.,1.,f));
    float coatDepth=texture2D(foamMask,localUV).r;
    float bubbles=smoothstep(.01,.83,coatDepth);
-   vec3 froth=mix(vec3(.29,.69,.58),vec3(.98,1.,1.),smoothstep(.18,1.,coatDepth+g*.19));
+   int cleanerId=int(texture2D(productMask,localUV).r*255.+.5);
+   vec3 froth=mix(foamColors[cleanerId],vec3(1.),.18*smoothstep(.18,1.,coatDepth+g*.19));
    diffuseColor.rgb=mix(diffuseColor.rgb,froth,bubbles);
    if(inspect>.5&&f<.995){
     float tint=inspect>1.5?1.:(.18+.27*f)*(1.-.8*bubbles);
@@ -422,12 +427,18 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    else pixels++;
   }
   s.weight=s.measure*ppm*ppm/Math.max(1,pixels);
-  s.foamMask={value:untouched};
+  s.foamMask={value:untouched};s.productMask={value:untouched};
   s.tex=mask(s.values,res);s.wet={value:-9};parts[s.index]=material(s.tex,s);
  }
  // Only allocate a foam texture for tiles that actually receive detergent.
  function addFoam(s){
   s.foam=s.foamMask.value=mask(new Uint8Array(res*res),res);
+ }
+ // Reuse the saved treatment bytes. Neighbouring product codes must never blend.
+ function addProducts(s,data){
+  s.product=data;
+  const tex=s.productMask.value=mask(data,res);
+  tex.magFilter=tex.minFilter=T.NearestFilter;
  }
  function visibleMark(x,z){
   const tile=sections.get(Math.floor(x/res)+nx*Math.floor(z/res));
@@ -450,8 +461,10 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    const cover=instant?0:foamAt(x,z,foamFalloff,applied[k],energy);
    if(cover!==applied[k]){applied[k]=cover;s.foamy=true;changed.add(s)}
    if(foamFalloff){
-    if(product&&!s.product)s.product=new Uint8Array(res*res);
-    if(s.product&&cover)s.product[k]=product;
+    if(cover&&(s.product?.[k]||0)!==product){
+     if(!s.product)addProducts(s,new Uint8Array(res*res));
+     s.product[k]=product;s.productMask.value.needsUpdate=true;
+    }
     return 0;
    }
   }
@@ -505,6 +518,8 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   for(const s of sections.values())if(s.values){
    parts[s.index].dispose();s.tex.dispose();parts[s.index]=fresh;
    s.foam?.dispose();s.foamy=false;
+   if(s.product)s.productMask.value.dispose();
+   s.productMask=null;
    s.values=s.tex=s.preview=s.foam=s.foamMask=s.product=null;
   }
   changed.clear();
@@ -518,7 +533,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
  function restore(tiles){
   for(const [key,values,suds,product] of tiles){
    const s=sections.get(key);prepare(s);s.values.set(values);
-   if(product)s.product=product;
+   if(product)addProducts(s,product);
    if(suds){addFoam(s);s.foam.image.data.set(suds);s.foamy=true}
    changed.add(s);
   }

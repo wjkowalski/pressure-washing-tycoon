@@ -1,9 +1,9 @@
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.7';
-import {scatterDebris} from './debris.js?v=0.1.7';
-import {floorBand} from './campaign.js?v=0.1.7';
-import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.7';
-import {landmark} from './locations.js?v=0.1.7';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.7';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.8';
+import {scatterDebris} from './debris.js?v=0.1.8';
+import {floorBand} from './campaign.js?v=0.1.8';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.8';
+import {landmark} from './locations.js?v=0.1.8';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.8';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -608,6 +608,7 @@ let area=0;
 const pavement=large?null:canvas(width,height),paint=pavement?.createImageData(width,height);
 const amount=new Float32Array(count),hardness=new Float32Array(count),damp=new Float32Array(count);
 const treatment=large?null:new Uint8Array(count);
+const foamPixels=foamColors.map(c=>c.clone().convertLinearToSRGB().toArray().map(channel=>channel*255));
 const foam=large?null:new Uint8Array(count);
 let deposits=null;
 const dirty=new Uint8ClampedArray(count*3),bare=new Uint8ClampedArray(count*3);
@@ -751,12 +752,12 @@ function repaint(now){
   if(wet>0)drying=true;
   const wash=t*t*(3-2*t);
   const depth=foam&&foam[i]>1?foam[i]/255:0;
-  const suds=Math.min(1,depth*1.38);
+  const suds=Math.min(1,depth*1.38),dye=depth?foamPixels[treatment[i]]:null;
   const tint=vision===1&&t<1?(.32+.3*t)*(1-.8*suds):0;
   for(let q=0;q<3;q++){
    const a=dirty[j+q]+(bare[j+q]-dirty[j+q])*wash;
    const shade=a*(1-wet*.21)+wet*(q===2?13:2);
-   const froth=q===0?135+120*depth:q===1?222+36*depth:203+54*depth;
+   const froth=dye?dye[q]+(255-dye[q])*.33*depth:0;
    const base=shade+suds*(froth-shade);
    out[k+q]=base+tint*((q===0?255:q===1?28:100)-base);
   }
@@ -855,6 +856,7 @@ function fitted(parent,geometry,c,x,y,z){
 const brass=new T.MeshStandardMaterial({color:0xc79039,metalness:.5,roughness:.32});
 const iron=new T.MeshStandardMaterial({color:0x93a7a9,metalness:.45,roughness:.25});
 let pressureSleeve,selector,foamCannon;
+const reservoir=new T.MeshStandardMaterial({roughness:.28,emissiveIntensity:.16});
 const nozzleTip=[];
 function buildTools(){
  const rubber=0x222a2c,amber=0xf7b638;
@@ -873,14 +875,13 @@ function buildTools(){
  nozzleTip.push(tube(.45,.47,.017,brass,.012),tube(.468,.481,.012,amber,.014),tube(.48,.484,.010,black));
  pressureSleeve=tube(.212,.336,.033,iron,.023,12);
  selector=tube(.416,.452,.025,new T.MeshStandardMaterial({color:amber,roughness:.47}),.023,12);
- // Clip-on foaming head with a translucent-looking mint reservoir.
+ // The collar and reservoir show the selected cleaner.
  foamCannon=new T.Group();gun.add(foamCannon);
- const mint=new T.MeshStandardMaterial({color:0x57ebac,roughness:.28,emissive:0x0c6846,emissiveIntensity:.7});
- const collar=fitted(foamCannon,new T.CylinderGeometry(.028,.034,.065,16),mint,0,0,-.447);
+ const collar=fitted(foamCannon,new T.CylinderGeometry(.028,.034,.065,16),reservoir,0,0,-.447);
  collar.rotation.x=PI/2;
  fitted(foamCannon,new T.CylinderGeometry(.022,.025,.044,14),rubber,0,-.042,-.426);
  fitted(foamCannon,new T.CylinderGeometry(.031,.049,.033,18),0xe3ffed,0,-.078,-.426);
- fitted(foamCannon,new T.CylinderGeometry(.049,.047,.108,18),mint,0,-.148,-.426);
+ fitted(foamCannon,new T.CylinderGeometry(.049,.047,.108,18),reservoir,0,-.148,-.426);
  for(const y of [-.101,-.191])fitted(foamCannon,new T.CylinderGeometry(.05,.05,.009,18),0xeafff6,0,y,-.426);
  // Short ribbed housing and a broad, flat air outlet.
  const orange=0xe87916;
@@ -921,6 +922,7 @@ const frothGeo=new T.BufferGeometry(),flecks=new Float32Array(168*3);
 const spread=Array.from({length:168},()=>[rand()*2*PI,Math.sqrt(rand())]);
 frothGeo.setAttribute('position',new T.BufferAttribute(flecks,3).setUsage(T.DynamicDrawUsage));
 const frothJet=new T.Points(frothGeo,new T.ShaderMaterial({
+ uniforms:{foamTint:{value:new T.Color()}},
  vertexShader:`varying float scale;
  void main(){
   vec4 p=modelViewMatrix*vec4(position,1.);
@@ -929,12 +931,13 @@ const frothJet=new T.Points(frothGeo,new T.ShaderMaterial({
   gl_PointSize=clamp((12.+scale*22.)/(-p.z),2.,82.);
  }`,
  fragmentShader:`varying float scale;
+ uniform vec3 foamTint;
  void main(){
   vec2 p=gl_PointCoord*2.-1.;
   float d=dot(p,p);
   if(d>=1.)discard;
   float light=clamp(.66-.31*p.y-.28*p.x-.42*d+scale*.2,0.,1.);
-  vec3 c=mix(vec3(.51,.79,.72),vec3(.99,1.,1.),light);
+  vec3 c=mix(foamTint*.72,mix(foamTint,vec3(1.),.45),light);
   float sparkle=1.-smoothstep(.04,.24,length(p+vec2(.22,.37)));
   gl_FragColor=vec4(c+.15*sparkle,(1.-smoothstep(.5,1.,d))*.93);
  }`,
@@ -1296,7 +1299,7 @@ function openBoard(){
  clearInput();if(document.pointerLockElement===play)document.exitPointerLock();
  if(modal.open)modal.close();
  $('warning').textContent=!finished&&(done>0||remainingGum()<gums.length||(debris&&debris.remaining<debris.count))?'Switching jobs clears your progress on this job.':'Gold shows the area to wash. Missed dirt costs prestige and can cost you the entire payment.';
- if(reviewScore()<4.5)$('warning').textContent+=' Replay an open job to improve your average. Every review counts.';
+ $('warning').textContent+=' A new invoice replaces that job’s review and any reply. Only the latest rating counts.';
  board.showModal();
  $('offers').querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
 }
@@ -1411,6 +1414,8 @@ function invoice(){
  }
  recordAchievement();
  const review=customerReview(site,receipt,left,ledger.reviews);
+ ledger.reviews=ledger.reviews.filter(r=>r.job!==id);
+ ledger.tipsEarned+=review.tip;
  receipt.reviewIndex=ledger.reviews.length;
  ledger.reviews.push(review);
  if(receipt.paid&&!ledger.completed.includes(site.id))ledger.completed.push(site.id);
@@ -1463,13 +1468,13 @@ function showCustomerReviews(){
  if(!started||reviewBoard.open)return;
  clearInput();
  if(document.pointerLockElement===play)document.exitPointerLock();
- openReviews(ledger.reviews,jobs,money,saveReply);
+ openReviews(ledger,jobs,money,saveReply);
 }
 $('boardReviews').onclick=showCustomerReviews;
 reviewBoard.onclose=()=>{
  if(!document.querySelector('dialog[open]'))play.focus({preventScroll:true});
 };
-$('receiptReview').onclick=()=>openReviews(ledger.reviews,jobs,money,saveReply,receipt.reviewIndex);
+$('receiptReview').onclick=()=>openReviews(ledger,jobs,money,saveReply,receipt.reviewIndex);
 
 
 // Named snapshots are separate from the automatic 3D business ledger.
@@ -1554,6 +1559,8 @@ async function pendingGame(){
 function restoreGame(game){
  Object.assign(player,game.player);Object.assign(flight,game.flight);
  ({mode,connected,tank,filling,soaping,previousLook,receipt,done}=game);
+ // A saved receipt can predate removal of duplicate reviews.
+ if(receipt?.reviewIndex!==undefined)receipt.reviewIndex=ledger.reviews.findIndex(r=>r.job===id);
  magick=!!(game.magick&&gear.magick&&!soaping);
  cam.zoom=game.zoom;cam.updateProjectionMatrix();
  amount.set(game.amount);if(foam&&game.foam)foam.set(game.foam);
@@ -1633,6 +1640,12 @@ function loadGear(){
  ledger.splashes??={};
  ledger.complaints??=[];
  ledger.reviews??=[];
+ if(ledger.tipsEarned===undefined){
+  // Earlier careers stored one review per invoice, oldest first.
+  ledger.tipsEarned=ledger.reviews.reduce((sum,r)=>sum+r.tip,0);
+  const latest=new Map(ledger.reviews.map(r=>[r.job,r]));
+  ledger.reviews=ledger.reviews.filter(r=>latest.get(r.job)===r);
+ }
  ledger.streak??=0;
  // Keep the original foamLeft and refills fields for existing Eco owners.
  for(const [item,{stock,refills}] of Object.entries(cleaners)){
@@ -1791,6 +1804,9 @@ function equipmentUI(){
  $('changeCleaner').hidden=blowing||ownedCleaners().length<2;
  $('changeCleaner').disabled=scraping;
  document.documentElement.style.setProperty('--foam',selected.color);
+ reservoir.color.copy(foamColors[selected.code]);
+ reservoir.emissive.copy(reservoir.color);
+ frothJet.material.uniforms.foamTint.value.copy(reservoir.color).convertLinearToSRGB();
  toggle.hidden=blowing||!gear[ledger.cleaner];
  toggle.disabled=scraping;
  toggle.classList.toggle('on',soaping);

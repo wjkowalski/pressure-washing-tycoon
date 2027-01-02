@@ -115,8 +115,8 @@ export function customerReview(job,receipt,missed,earlier){
  const stars=perfect?5:receipt.paid===0?1:missed>.10?2:receipt.customer||receipt.splashes?3:4;
  let title=headlines[stars],body;
  if(perfect){
-  const repeat=earlier.filter(r=>r.job===job.id&&r.stars===5).length;
-  body=repeat?repeatPraise[(repeat-1)%repeatPraise.length]:praise[job.id-1];
+  const repeat=earlier.find(r=>r.job===job.id&&r.stars===5);
+  body=repeat?repeatPraise[(repeatPraise.indexOf(repeat.body)+1)%repeatPraise.length]:praise[job.id-1];
   title=repeat?'Just as good as last time':['Absolutely spotless','Worth every penny','I would hire you again','Beautiful work'][(job.id-1)%4];
  }else{
   const notes=[];
@@ -191,17 +191,15 @@ export function averageRating(reviews){
  return reviews.length?(reviews.reduce((sum,r)=>sum+r.stars,0)/reviews.length).toFixed(1):'—';
 }
 
-export function openReviews(reviews,jobs,money,saveReply,startAt){
+export function openReviews({reviews,tipsEarned},jobs,money,saveReply,startAt){
  const dialog=$('reviewBoard'),list=$('reviewList'),ratings=$('ratings');
  const counts=[0,0,0,0,0,0];
- let tips=0,filter=0;
- for(const review of reviews){
-  counts[review.stars]++;tips+=review.tip;
- }
+ let filter=0;
+ for(const review of reviews)counts[review.stars]++;
  const n=reviews.length;
  $('meanScore').textContent=averageRating(reviews);
  $('reviewCount').textContent=n+' customer review'+(n===1?'':'s');
- $('tipsTotal').textContent=money(tips);
+ $('tipsTotal').textContent=money(tipsEarned);
  ratings.replaceChildren();
  for(let stars=5;stars;stars--){
   const row=add(ratings,'button','ratingRow');
