@@ -1,11 +1,11 @@
-import {randomRun,lettering,rowCuts,spiralRoute,spotFinder} from './robot.js?v=0.1.26';
-import {openScores} from './leaderboard.js?v=0.1.26';
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.26';
-import {scatterDebris} from './debris.js?v=0.1.26';
-import {floorBand} from './campaign.js?v=0.1.26';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.26';
-import {landmark} from './locations.js?v=0.1.26';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.26';
+import {randomRun,lettering,rowCuts,spiralRoute,spotFinder} from './robot.js?v=0.1.27';
+import {openScores} from './leaderboard.js?v=0.1.27';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.27';
+import {scatterDebris} from './debris.js?v=0.1.27';
+import {floorBand} from './campaign.js?v=0.1.27';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.27';
+import {landmark} from './locations.js?v=0.1.27';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.27';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1746,18 +1746,20 @@ function nozzleWidth(){
 const nozzleDepth=()=>patterns[mode].pinpoint?nozzleWidth():.15*widthScale()*patterns[mode].depth*(soaping?1.5:1);
 const streamPower=()=>patterns[mode].force*power()*(connected?1:.8);
 const fullReach=()=>.5*Math.min(1,streamPower());
-// The sprayer dispenses one litre per minute at every bottle size.
-const foamFlow=1000/60,centsPerMl=5,magickSeconds=10;
+// Bottle volumes are in millilitres and flow rates in millilitres per second.
+const foamFlow=1000/60,centsPerMl=5,magickCapacity=500,magickFlow=50;
 let productDirty=false;
 function flushProducts(){if(productDirty)saveLedger()}
 const ownedCleaners=()=>Object.keys(cleaners).filter(item=>gear[item]);
 const foamStock=(item=ledger.cleaner)=>ledger[cleaners[item].stock];
 const foamCapacity=(item=ledger.cleaner)=>bottleSizes[Math.max(0,gear[item]-1)];
 const bottleLabel=size=>size>=1000?size/1000+' L':size+' mL';
-function foamVolume(item){
- const left=Math.ceil(foamStock(item)),size=foamCapacity(item);
+function bottleVolume(stock,size){
+ const left=Math.ceil(stock);
  return (size>=1000?left/1000:left)+' / '+bottleLabel(size);
 }
+const foamVolume=item=>bottleVolume(foamStock(item),foamCapacity(item));
+const magickVolume=()=>bottleVolume(ledger.magickMl,magickCapacity);
 function loadGear(){
  // Old careers owned one robot, first with combined and then separate upgrades.
  if(!Array.isArray(ledger.robots)){
@@ -1797,7 +1799,9 @@ function loadGear(){
  ledger.foamUnit='mL';
  const choices=ownedCleaners();
  if(!choices.includes(ledger.cleaner))ledger.cleaner=choices[0]||'detergent';
- ledger.magickLeft=gear.magick?clamp(ledger.magickLeft??0,0,magickSeconds):0;
+ // Older saves stored up to ten seconds of Stain-Away per bottle.
+ ledger.magickMl=gear.magick?clamp(ledger.magickMl??(ledger.magickLeft??0)/10*magickCapacity,0,magickCapacity):0;
+ delete ledger.magickLeft;
  if(!gear.magick)magick=false;
  if(!gear[ledger.cleaner])soaping=false;
 }
@@ -1817,7 +1821,7 @@ function itemLevel(item){
 }
 function offer(item,upgrade=false){
  if(item==='robot')return costs.robot[0]*100;
- if(item==='magick'&&gear.magick)return Math.ceil((magickSeconds-ledger.magickLeft)*costs.magick[0]*100/magickSeconds);
+ if(item==='magick'&&gear.magick)return Math.ceil((magickCapacity-ledger.magickMl)*costs.magick[0]*100/magickCapacity);
  if(cleaners[item]&&gear[item]&&!upgrade)return Math.ceil((foamCapacity(item)-foamStock(item))*centsPerMl);
  return (costs[item][itemLevel(item)]||0)*100;
 }
@@ -1852,8 +1856,8 @@ function displayShop(message=''){
    upgrade.textContent=cost?'Upgrade to '+bottleLabel(bottleSizes[level])+' · '+money(cost):'Max capacity';
    upgrade.setAttribute('aria-label',cleaners[item].name+' · '+upgrade.textContent);
   }
+  if(item==='magick')$(item+'Level').textContent=level?magickVolume():bottleLabel(magickCapacity);
   if((cleaners[item]||item==='magick')&&level){
-   if(item==='magick')$(item+'Level').textContent=magickTime()+' left';
    button.textContent=price?'Refill · '+money(price):'Full';
   }
   if(lockedItem(item))button.textContent='Locked';
@@ -1897,7 +1901,7 @@ function buy(item,upgrade=false){
   if(!upgrade)ledger[cleaners[item].stock]=foamCapacity(item);
   ledger.cleaner=item;
  }else if(item==='magick'){
-  gear.magick=1;ledger.magickLeft=magickSeconds;
+  gear.magick=1;ledger.magickMl=magickCapacity;
  }else if(item==='robot'){
   ledger.robots=[...ledger.robots,{robotSpeed:0,robotSize:0,robotSpot:0,robotFoam:0,robotScraper:0}];
  }else if(robotUpgrade(item)){
@@ -1935,8 +1939,7 @@ shop.onclose=()=>{
  if(finished)showReceipt();
  if(!board.open&&!modal.open)play.focus({preventScroll:true});
 };
-const magickTime=()=> (Math.ceil(ledger.magickLeft*10)/10).toFixed(1)+' s';
-const outOfProduct=()=>soaping&&!foamStock()||magick&&!ledger.magickLeft;
+const outOfProduct=()=>soaping&&!foamStock()||magick&&!ledger.magickMl;
 function waterUI(){
  $('water').style.transform='scaleX('+(connected?1:tank/12)+')';
  $('remaining').textContent=connected?'∞':Math.ceil(tank/12*100)+'%';
@@ -1946,9 +1949,9 @@ function waterUI(){
  $('lock').disabled=filling||scraping||blowing||(!connected&&!tank)||outOfProduct();
  $('magickGauge').hidden=!gear.magick;
  if(gear.magick){
-  $('magickRemaining').textContent=magickTime();
-  $('magickMeter').style.transform='scaleX('+(ledger.magickLeft/magickSeconds)+')';
-  $('magickGauge').classList.toggle('low',ledger.magickLeft<=1);
+  $('magickRemaining').textContent=magickVolume();
+  $('magickMeter').style.transform='scaleX('+(ledger.magickMl/magickCapacity)+')';
+  $('magickGauge').classList.toggle('low',ledger.magickMl<=magickCapacity*.1);
  }
  $('foamGauge').hidden=!gear[ledger.cleaner];
  if(gear[ledger.cleaner]){
@@ -2888,13 +2891,13 @@ function update(dt,time){
   else if(!close)notice='MOVE CLOSER';
  }
  if(spray){
-  const supply=magick?'magickLeft':soaping?cleaners[ledger.cleaner].stock:null;
-  const flow=soaping?foamFlow:1;
+  const supply=magick?'magickMl':soaping?cleaners[ledger.cleaner].stock:null;
+  const flow=magick?magickFlow:foamFlow;
   const t=Math.min(dt,connected?dt:tank,supply?ledger[supply]/flow:dt);
   if(supply&&t>0){
    const before=ledger[supply],remaining=before-t*flow;
    ledger[supply]=remaining<1e-8?0:remaining;productDirty=true;
-   const step=soaping?10:1;
+   const step=magick?50:10;
    if(Math.ceil(before/step)!==Math.ceil(ledger[supply]/step))flushProducts();
    if(!ledger[supply]&&locked)setLock(false);
   }
@@ -2922,7 +2925,7 @@ function update(dt,time){
  waterUI();
  $('center').hidden=!focus||highlight;
  if(filling)notice='Refilling backpack…';
- else if(magick&&!ledger.magickLeft)notice='Stain-Away empty · B to refill · M for water';
+ else if(magick&&!ledger.magickMl)notice='Stain-Away empty · B to refill · M for water';
  else if(soaping&&!foamStock())notice=cleaners[ledger.cleaner].name+' empty · B to refill · F for water';
  else if(!blowing&&!connected&&!tank&&!scraping)notice=gear.hose?'Backpack empty · R to connect hose':'Backpack empty · R to refill';
  else if(!focus&&touchControls)notice=high?'Tap Jet pack · Slide the joystick up or down':'Drag to look · Hold Spray to wash';
