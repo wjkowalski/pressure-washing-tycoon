@@ -1,8 +1,8 @@
-import {scatterDebris} from './debris.js?v=0.1.1';
-import {floorBand} from './campaign.js?v=0.1.1';
-import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.1';
-import {landmark} from './locations.js?v=0.1.1';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.1';
+import {scatterDebris} from './debris.js?v=0.1.2';
+import {floorBand} from './campaign.js?v=0.1.2';
+import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.2';
+import {landmark} from './locations.js?v=0.1.2';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.2';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -837,12 +837,13 @@ function scrape(hit){
  return false;
 }
 function remainingGum(){return gums.reduce((sum,p)=>sum+Number(p.visible),0)}
-function updateJob(){
- if(!large&&!soaping&&done!==area&&area-done<(.0011*ppm*ppm)){
-  amount.fill(1);done=area;workChanged=true;
- }
+// A weighted area total can round to the full area with a speck still
+// showing. For a perfect score, consult the same pixels used by Find dirt.
+function hasDirt(){
+ if(large)return sections.hasDirt();
+ for(let i=0;i<count;i++)if(hardness[i]&&amount[i]<1)return true;
+ return false;
 }
-
 
 // Build the pressure gun in camera space, with the muzzle aligned to the actual hit.
 const hand=new T.Group(),gun=new T.Group(),scraper=new T.Group(),blower=new T.Group();
@@ -1182,7 +1183,11 @@ function setupBoard(){
   a.append(thumb.canvas,copy);$('offers').append(a);
  }
 }
+const bestStreak=()=>Math.max(0,...Object.values(ledger.achievements));
 function updateAvailability(){
+ $('awardTotal').textContent=Object.keys(ledger.achievements).length+' / '+jobs.length;
+ $('currentStreak').textContent=ledger.streak;
+ $('bestStreak').textContent=bestStreak();
  $('boardPrestige').textContent='Your prestige · '+points(ledger.prestige);
  for(const a of $('offers').querySelectorAll('a')){
   const job=jobs[Number(a.dataset.id)-1],missing=missingRequirements(job),locked=!!missing;
@@ -1190,7 +1195,13 @@ function updateAvailability(){
   a.classList.toggle('locked',locked);
   if(locked){a.removeAttribute('href');a.setAttribute('aria-disabled','true')}
   else{a.href=targetURL(job);a.removeAttribute('aria-disabled')}
-  a.querySelector('b').textContent=padded(job.id)+' · '+job.name+(ledger.completed.includes(job.id)?' ✓':'');
+  const name=a.querySelector('b'),level=ledger.achievements[job.id];
+  name.textContent=padded(job.id)+' · '+job.name;
+  if(level){
+   const medal=document.createElement('span');
+   medal.className='medal';medal.textContent='★ Perfect · Level '+level;
+   name.append(medal);
+  }else if(ledger.completed.includes(job.id))name.append(' ✓');
  }
 }
 function openBoard(){
@@ -1261,13 +1272,28 @@ function readLedger(){
 function assess(remaining){
  const charge=quoteFor(site);
  const paid=Math.round(charge*clamp((.25-remaining)/.20));
- const change=Math.round(site.points*100*(1-2*clamp(remaining/.20)));
+ const full=site.points*100;
+ const change=remaining>0?Math.min(full-1,Math.round(full*(1-2*clamp(remaining/.20)))):full;
  return {charge,paid,change};
+}
+function recordAchievement(){
+ // Penalties have already changed the balance. Apply them only to the net
+ // shown on the receipt and the decision about this job's achievement.
+ receipt.splashes=ledger.splashes[id]||0;
+ delete ledger.splashes[id];
+ receipt.net=receipt.change-25*(receipt.splashes+(receipt.blowerUsed?1:0));
+ receipt.previousStreak=ledger.streak;
+ receipt.previousLevel=ledger.achievements[id]||0;
+ if(receipt.net===site.points*100){
+  ledger.streak++;
+  ledger.achievements[id]=Math.max(receipt.previousLevel,ledger.streak);
+ }else ledger.streak=0;
+ receipt.streak=ledger.streak;
 }
 function invoice(){
  if(!started||finished||modal.open||board.open||shop.open)return;
  // Keep the original weighting for sites that require the scraper.
- const soil=clamp(1-done/area);
+ const soil=hasDirt()?Math.max(Number.EPSILON,clamp(1-done/area)):0;
  let left=gums.length?.92*soil+.08*remainingGum()/gums.length:soil;
  // Loose pieces count as missed dirt. Moving them never washes the surface.
  if(debris)left+=.08*(1-left)*debris.remaining/debris.count;
@@ -1278,6 +1304,7 @@ function invoice(){
   receipt.blowerUsed=true;
   ledger.blowerJobs=ledger.blowerJobs.filter(n=>n!==id);
  }
+ recordAchievement();
  if(receipt.paid&&!ledger.completed.includes(site.id))ledger.completed.push(site.id);
  ledger.cash+=receipt.paid;ledger.prestige+=receipt.change;
  saveLedger();showDialog(true);
@@ -1287,9 +1314,21 @@ function showReceipt(){
  modal.querySelector('h2').textContent=paid===0?'Payment declined':paid===charge?'Paid in full':'Partial payment';
  modal.querySelector('p').textContent='Invoice sent to '+site.client+'. '+(paid===0?'Too much dirt was left behind.':paid<charge?'The client deducted for missed dirt.':change<site.points*100?'Missed dirt reduced your prestige.':'');
  if(receipt.blowerUsed)modal.querySelector('p').textContent+=' Blower noise already cost 0.25 prestige.';
+ if(receipt.splashes)modal.querySelector('p').textContent+=' Splashing pedestrians already cost '+points(receipt.splashes*25)+' prestige.';
  $('charge').textContent=money(charge);$('paid').textContent=money(paid);
- $('change').textContent=(change>0?'+':'')+points(change);
- $('change').style.color=change<0?'#ff9b86':'';
+ const net=receipt.net??change;
+ $('change').textContent=(net>0?'+':'')+points(net);
+ $('change').style.color=net<0?'#ff9b86':'';
+ const award=$('awardResult'),{streak,previousStreak,previousLevel}=receipt;
+ award.hidden=streak===undefined;
+ if(!award.hidden){
+  award.classList.toggle('won',streak>0);
+  $('awardTitle').textContent=streak?(previousLevel===0?'Achievement earned':streak>previousLevel?'Achievement upgraded':'Perfect job'):
+   previousStreak?'Perfect streak ended':'No perfect score';
+  $('awardDetails').textContent=streak?
+   site.name+' · Level '+Math.max(previousLevel,streak)+' · '+streak+' in a row':
+   (previousStreak?'Previous streak '+previousStreak+' · Best '+bestStreak():'Earn full prestige with no penalties to start a streak.');
+ }
  $('summary').textContent='Balance '+money(ledger.cash)+'  ·  Prestige '+points(ledger.prestige)+(stored?'':' · Could not save in this browser.');
 }
 $('invoice').onclick=invoice;
@@ -1451,6 +1490,10 @@ function loadGear(){
  if(!gear.hose)connected=false;
  if(!gear.blower)blowing=false;
  if(!Array.isArray(ledger.blowerJobs))ledger.blowerJobs=[];
+ // Older records track payment only. They cannot establish perfect work.
+ ledger.achievements??={};
+ ledger.splashes??={};
+ ledger.streak??=0;
  // Keep the original foamLeft and refills fields for existing Eco owners.
  for(const [item,{stock,refills}] of Object.entries(cleaners)){
   ledger[stock]=gear[item]?clamp(ledger[stock]??bottle,0,bottle):0;
@@ -1994,7 +2037,9 @@ function stroll(dt){
 function splash(){
  if(walker.wet)return;
  walker.wet=true;walker.angry=1.55;complaint=2.6;
- readLedger();ledger.prestige-=25;saveLedger();
+ readLedger();ledger.prestige-=25;
+ ledger.splashes[id]=(ledger.splashes[id]||0)+1;
+ saveLedger();
 }
 
 
@@ -2142,7 +2187,6 @@ function reset(){
  $('view').firstElementChild.textContent='Look down';$('swap').firstElementChild.textContent='Scraper';
  connected=false;setLock(false);setupRobot();equipmentUI();
  gpu.shadowMap.needsUpdate=true;
- updateJob();
 }
 function clearInput(){
  stopWalk();releaseTrigger();aimFinger=null;
@@ -2328,7 +2372,6 @@ function update(dt,time){
  particles(dt);
  runRobot(dt,time);
  debris?.animate(dt,dirtVision());
- if(input&&!blowing)updateJob();
  const label=dirtLabel(hit);
  if($('gum').textContent!==label)$('gum').textContent=label;
  repaint(time);overview();

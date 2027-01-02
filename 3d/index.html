@@ -241,6 +241,29 @@ aside{gap:clamp(8px,1.65vh,22px)}
 #trigger[data-mode="Scrape"] #bladeMark,#trigger[data-mode="Stop"] #stopMark{display:block}
 .touch #status{max-width:calc(100% - 230px)}
 @media(max-width:640px){.touch #status{max-width:88%;bottom:calc(4% + 146px)}}
+#awards,#awardResult{display:flex;align-items:center;gap:12px;border-radius:10px;padding:12px 15px;line-height:1.3}
+#awards,#awardResult.won{background:linear-gradient(110deg,#3f3a23,#1e342b);border:1px solid #efc46763}
+#awards{margin-top:14px}
+#awards svg,#awardResult svg{width:40px;height:48px;flex:none}
+#awards h3,#awardTitle{margin:0;font-size:17px;letter-spacing:-.02em;font-weight:750}
+#awards h3,#awardResult.won #awardTitle{color:var(--gold)}
+#awards span,#awardDetails{display:block;margin-top:3px;font-size:13px;color:#d9e3d7}
+#awards .record{flex:none;text-align:center;padding:0 8px;border-left:1px solid #ffffff26}
+#awards .record b{display:block;color:#fff;font-size:21px;font-variant-numeric:tabular-nums}
+#awards .awardCopy{flex:1}
+#offers .medal{display:inline-block;background:#ffce6421;color:var(--gold);padding:2px 6px;margin:2px 0 2px 6px;border:1px solid #ffce6459;border-radius:5px;font-weight:700;font-size:12px;letter-spacing:0;vertical-align:middle}
+#awardResult{background:#ffffff0b;border:1px solid var(--edge)}
+#awardResult:not(.won) svg{display:none}
+#modal{max-height:94dvh;overflow-y:auto}
+@media(max-width:670px){
+ #awards{padding:9px;gap:8px;flex-wrap:wrap}
+ #awards .awardCopy{flex:1 1 63%}
+ #awards .record{display:flex;gap:6px;align-items:center;justify-content:center;flex:1;border:0}
+}
+@media(max-height:800px){
+ #awards{margin-top:8px;padding-block:7px}#offers{max-height:55dvh}
+ #modal{padding:19px}#modal p{margin-bottom:12px}#receipt{gap:6px;margin-bottom:12px}
+}
 </style>
 </head>
 <body>
@@ -302,7 +325,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="gum">5 pieces of gum</span></div>
-<div id="version">Version 0.1.1</div>
+<div id="version">Version 0.1.2</div>
 </main>
 <dialog id="saves" aria-labelledby="savesTitle">
 <small>Pressure Washing Tycoon · 3D</small><h2 id="savesTitle">Save / Load</h2>
@@ -344,10 +367,26 @@ aside{gap:clamp(8px,1.65vh,22px)}
  <p id="shopMessage" role="status"></p>
  <button id="resume" autofocus>Back to job</button>
 </dialog>
-<dialog id="board"><div id="boardTop"><div><h2>Job board</h2><b id="boardPrestige"></b></div><div class="line"><button data-store>Store</button><button id="boardSaves" data-saves>Save / Load</button><button id="back">Back to job</button></div></div><p id="warning"></p><div id="offers"></div></dialog>
-<dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div class="line">Prestige change<b id="change"></b></div><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="goldMedal" viewBox="0 0 48 56">
+ <path d="M12 29 5 54l12-5 6 6 5-23M36 29l7 25-12-5-5 6-5-23" fill="#55c6a1" stroke="#184737" stroke-width="2"/>
+ <circle cx="24" cy="22" r="20" fill="#c58a2f" stroke="#ffde87" stroke-width="3"/>
+ <circle cx="24" cy="22" r="15.5" fill="#473913" stroke="#ffcf5d"/>
+ <path d="m24 9 3.7 8 9 .9-6.6 6.2 1.8 9-7.9-4.5-7.9 4.5 1.8-9-6.6-6.2 9-.9z" fill="#ffe698"/>
+</symbol></svg>
+<dialog id="board"><div id="boardTop"><div><h2>Job board</h2><b id="boardPrestige"></b></div><div class="line"><button data-store>Store</button><button id="boardSaves" data-saves>Save / Load</button><button id="back">Back to job</button></div></div>
+<section id="awards" aria-label="Achievements">
+ <svg aria-hidden="true"><use href="#goldMedal"/></svg>
+ <div class="awardCopy"><h3>Achievements · <b id="awardTotal"></b></h3>
+ <span>Earn full prestige with no penalties. Each perfect job in a row raises the level.</span></div>
+ <div class="record"><span>Current streak</span><b id="currentStreak"></b></div>
+ <div class="record"><span>Best streak</span><b id="bestStreak"></b></div>
+</section>
+<p id="warning"></p><div id="offers"></div></dialog>
+<dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div class="line">Net prestige<b id="change"></b></div>
+<div id="awardResult" hidden><svg aria-hidden="true"><use href="#goldMedal"/></svg>
+<div><div id="awardTitle"></div><div id="awardDetails"></div></div></div><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=0.1.1"></script>
+<script type="module" src="./game.js?v=0.1.2"></script>
 </body>
 </html>

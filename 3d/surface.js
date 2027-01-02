@@ -406,11 +406,14 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
  face.computeVertexNormals();
  const mesh=new T.Mesh(face,parts);
  const cache=canvas(res,res);
- function prepare(s){
+ function coverage(s){
   cache.setTransform(1,0,0,1,0,0);cache.clearRect(0,0,res,res);
   cache.setTransform(ppm,0,0,ppm,-(x0+s.left)*ppm,-(z0+s.top)*ppm);
   plan(cache,job,'#fff');
-  const alpha=cache.getImageData(0,0,res,res).data;
+  return cache.getImageData(0,0,res,res).data;
+ }
+ function prepare(s){
+  const alpha=coverage(s);
   s.values=new Uint8Array(res*res);
   // Reserve one byte value for points outside the contract.
   let pixels=0;
@@ -485,6 +488,19 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    ctx.drawImage(s.preview.canvas,x0+s.left,z0+s.top,meters,meters);
   }
  }
+ // Inspect once per invoice. Tiny cuts at a tile boundary can contain no
+ // playable pixels. Untouched tiles need only the same outline used by prepare.
+ function hasDirt(){
+  for(const s of sections.values()){
+   if(!s.values){
+    const alpha=coverage(s);
+    for(let i=3;i<alpha.length;i+=4)if(alpha[i]>=128)return true;
+   }else{
+    for(let i=0;i<s.values.length;i++)if(s.values[i]<outside)return true;
+   }
+  }
+  return false;
+ }
  function reset(){
   for(const s of sections.values())if(s.values){
    parts[s.index].dispose();s.tex.dispose();parts[s.index]=fresh;
@@ -507,5 +523,5 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    changed.add(s);
   }
  }
- return {mesh,treatedAt,visibleMark,cleanAt,show,overview,reset,snapshot,restore};
+ return {mesh,treatedAt,visibleMark,cleanAt,show,overview,hasDirt,reset,snapshot,restore};
 }
