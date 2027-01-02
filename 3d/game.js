@@ -1,9 +1,10 @@
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.14';
-import {scatterDebris} from './debris.js?v=0.1.14';
-import {floorBand} from './campaign.js?v=0.1.14';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.14';
-import {landmark} from './locations.js?v=0.1.14';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.14';
+import {openScores} from './leaderboard.js?v=0.1.15';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.15';
+import {scatterDebris} from './debris.js?v=0.1.15';
+import {floorBand} from './campaign.js?v=0.1.15';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.15';
+import {landmark} from './locations.js?v=0.1.15';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.15';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1374,7 +1375,7 @@ function overview(){
 }
 
 
-// Keep the 3D trial's accounts separate from campaign saves and the public board.
+// The 3D business ledger stays in this browser.
 // Integer cents and hundredths of a prestige point keep repeated invoices stable.
 const bookKey='pwt.3d.accounts.1';
 const money=n=>'$'+(n/100).toLocaleString('en-US',{minimumFractionDigits:n%100?2:0,maximumFractionDigits:2});
@@ -1507,6 +1508,16 @@ reviewBoard.onclose=()=>{
 $('receiptReview').onclick=()=>openReviews(ledger,jobs,money,saveReply,receipt.reviewIndex);
 
 
+const leaderboard=$('leaderboard');
+function showScores(){
+ if(!started||leaderboard.open)return;
+ clearInput();
+ if(document.pointerLockElement===play)document.exitPointerLock();
+ openScores(ledger,points);
+}
+for(const button of document.querySelectorAll('[data-scores]'))button.onclick=showScores;
+leaderboard.onclose=reviewBoard.onclose;
+
 // Named snapshots are separate from the automatic 3D business ledger.
 // IndexedDB can keep the original dirt and foam arrays without rounding them.
 const saves=$('saves'),pendingKey='pwt.3d.resume',saveList=$('savedList'),saveName=$('saveName');
@@ -1529,52 +1540,74 @@ function snapshot(){
  return {id,ledger,player,flight,mode,connected,tank,filling,soaping,magick,scraping,blowing,loose:debris?.snapshot(),down,previousLook,
   zoom:cam.zoom,receipt,done,robot:robotSave(),gum:gums.map(p=>p.visible),amount,foam,treatment,tiles:sections?.snapshot()};
 }
-async function listSaves(current){
+const savedRows=$('savedRows');
+function selectSave(){
+ for(const button of savedRows.querySelectorAll('[aria-pressed]')){
+  button.setAttribute('aria-pressed',String(button.value===saveName.value.trim()));
+ }
+}
+async function listSaves(){
  const names=await slot('list');
- saveList.replaceChildren(...names.map(n=>new Option(n,n)));
- if(!names.length)saveList.add(new Option('No saved games',''));
- else if(current)saveList.value=current;
- saveList.disabled=$('loadNow').disabled=!names.length;
+ savedRows.replaceChildren();
+ if(!names.length)savedRows.textContent='No saved games yet.';
+ for(const name of names){
+  const row=document.createElement('div'),pick=document.createElement('button'),load=document.createElement('button');
+  row.className='line';
+  pick.textContent=pick.value=name;
+  pick.setAttribute('aria-pressed','false');
+  pick.onclick=()=>{saveName.value=name;selectSave();$('saveMessage').textContent=''};
+  load.textContent='Load';load.setAttribute('aria-label','Load '+name);
+  load.onclick=()=>loadGame(name);
+  row.append(pick,load);savedRows.append(row);
+ }
+ selectSave();
+ savedRows.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
 }
 async function openSaves(){
  if(!started||saves.open)return;
  clearInput();
  if(document.pointerLockElement===play)document.exitPointerLock();
  $('saveMessage').textContent='';saveName.value='';
- $('saveNow').disabled=$('loadNow').disabled=true;
+ savedRows.textContent='Loading saved games…';
+ $('saveNow').disabled=saveList.disabled=true;
  saves.showModal();saveName.focus();
- try{await listSaves();$('saveNow').disabled=false}
- catch{$('saveMessage').textContent='Game storage is unavailable in this browser.'}
+ try{await listSaves();$('saveNow').disabled=saveList.disabled=false}
+ catch{savedRows.replaceChildren();$('saveMessage').textContent='Game storage is unavailable in this browser.'}
 }
 for(const button of document.querySelectorAll('[data-saves]'))button.onclick=openSaves;
 $('closeSaves').onclick=()=>saves.close();
 saves.onclose=()=>{if(!board.open&&!modal.open)play.focus({preventScroll:true})};
-saveList.onchange=()=>{saveName.value=saveList.value};
+saveName.oninput=selectSave;
 $('saveForm').onsubmit=async e=>{
  e.preventDefault();
  const name=saveName.value.trim();
  if(!name){$('saveMessage').textContent='Enter a game name.';return}
- if([...saveList.options].some(o=>o.value===name)&&!window.confirm('Replace “'+name+'” with this game?'))return;
- $('saveNow').disabled=true;$('loadNow').disabled=true;
+ if(savedRows.querySelector('[aria-pressed=true]')&&!window.confirm('Replace “'+name+'” with this game?'))return;
+ $('saveNow').disabled=saveList.disabled=true;
  try{
   $('saveMessage').textContent='Saving…';
   await slot('put',name,snapshot());
-  await listSaves(name);
+  await listSaves();
   $('saveMessage').textContent='Saved “'+name+'” · '+site.name;
  }catch{$('saveMessage').textContent='Could not save. Check available browser storage.'}
- finally{$('saveNow').disabled=false;$('loadNow').disabled=saveList.disabled}
+ finally{$('saveNow').disabled=saveList.disabled=false}
 };
-$('loadNow').onclick=async()=>{
- const name=saveList.value;if(!name)return;
+async function loadGame(name){
+ if(!window.confirm('Load “'+name+'”? This replaces your current job and business.'))return;
+ $('saveNow').disabled=saveList.disabled=true;
  try{
   $('saveMessage').textContent='Loading…';
   const record=await slot('get',name);
+  if(!saves.open)return;
   if(!jobs[record.id-1])throw Error();
   // Job geometry is built at startup. Keep the slot name out of the URL.
   sessionStorage.setItem(pendingKey,name);
   location.assign(targetURL(jobs[record.id-1]));
- }catch{$('saveMessage').textContent='Could not load this game. Your current job is unchanged.'}
-};
+ }catch{
+  $('saveNow').disabled=saveList.disabled=false;
+  $('saveMessage').textContent='Could not load this game. Your current job is unchanged.';
+ }
+}
 async function pendingGame(){
  let name;
  try{
@@ -2388,7 +2421,7 @@ function showDialog(complete){
  clearInput();
  if(document.pointerLockElement===play)document.exitPointerLock();
  const modal=$('modal');
- $('receipt').hidden=$('receiptStore').hidden=$('receiptSaves').hidden=!complete;
+ $('receipt').hidden=$('receiptStore').hidden=$('receiptSaves').hidden=$('receiptScores').hidden=!complete;
  if(complete)showReceipt();
  else{
   modal.querySelector('h2').textContent='Restart this job?';
@@ -2417,14 +2450,14 @@ function fallback(){say('Drag with the right mouse button to look around.',3)}
 document.addEventListener('pointerlockerror',fallback);
 play.oncontextmenu=e=>e.preventDefault();
 play.addEventListener('wheel',e=>{
- if(!started||finished||board.open||modal.open||shop.open||saves.open||reviewBoard.open||!e.deltaY)return;
+ if(!started||finished||board.open||modal.open||shop.open||saves.open||reviewBoard.open||leaderboard.open||!e.deltaY)return;
  e.preventDefault();
  const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?play.clientHeight:1);
  cam.zoom=clamp(cam.zoom*Math.exp(-clamp(pixels,-180,180)*.002),.5,2.5);
  cam.updateProjectionMatrix();focus=true;lastView='';
 },{passive:false});
 play.onpointerdown=e=>{
- if(!started||finished||board.open||modal.open||shop.open||saves.open||reviewBoard.open)return;
+ if(!started||finished||board.open||modal.open||shop.open||saves.open||reviewBoard.open||leaderboard.open)return;
  if(e.pointerType==='touch'){
   if(aimFinger!==null)return;
   e.preventDefault();aimFinger=e.pointerId;
@@ -2454,7 +2487,7 @@ function release(e){
 play.onlostpointercapture=e=>{if(e.pointerId===aimFinger)release(e)};
 document.addEventListener('pointerup',release);document.addEventListener('mouseup',release);document.addEventListener('pointercancel',release);
 document.addEventListener('keydown',e=>{
- if(!started||saves.open||reviewBoard.open||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(!started||saves.open||reviewBoard.open||leaderboard.open||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.code==='Space'&&(e.target===ratingBadge||e.target===recommendation))return;
  if(e.code==='KeyB'&&(!modal.open||finished)){
   e.preventDefault();if(!e.repeat){if(shop.open)shop.close();else openShop()}return;
@@ -2625,7 +2658,7 @@ function renderJob(){
 let lastView='';
 function frame(ms){
  const dt=clamp((ms-previous)/1000,0,.06);previous=ms;
- if(!modal.open&&!board.open&&!shop.open&&!saves.open&&!reviewBoard.open&&!finished){
+ if(!modal.open&&!board.open&&!shop.open&&!saves.open&&!reviewBoard.open&&!leaderboard.open&&!finished){
   const walking=stroll(dt);
   const active=(bot&&!bot.paused)||walking||flight.mode!=='ground'||usingTool()||stickX||stickY||keys.size||motorOn||filling||velocity>.001||workChanged||debris?.moving||specks.length||dirtVision()!==lastVision;
   const viewKey=[player.yaw,player.pitch,play.width,play.height,scraping,blowing,focus].join(',');
@@ -2655,6 +2688,7 @@ async function start(){
  play.focus({preventScroll:true});
  if(saved)restoreGame(saved);
  else if(location.hash==='#board')openBoard();
+ else if(location.hash==='#scores')showScores();
  requestAnimationFrame(frame);
 }
 start().catch(error=>{$('status').textContent='Street could not load. Open in a browser with WebGL enabled.';console.error(error)});

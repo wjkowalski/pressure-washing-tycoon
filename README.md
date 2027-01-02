@@ -6,6 +6,10 @@
 
 In the 3D game, buy the adjustable nozzle and press **N** or select the nozzle on screen to cycle through Round, Focused jet, Wide fan, Mister and Pinpoint. Mister spreads a fine spray over a wide area. Pinpoint concentrates pressure in the joints between bricks and stays narrow as you upgrade.
 
+Open **Save / Load** to see your saved games. Click a name to select it for an update or click **Load** beside it to resume. Saves stay in this browser.
+
+The [public 3D leaderboard](https://wjkowalski.github.io/pressure-washing-tycoon/3d/#scores) ranks the best 100 nicknames by prestige, then by the number of distinct paid jobs. After a paid job, choose a public nickname and click **Post score**. Scores are self-reported. Only the nickname, prestige and job count are submitted. No sign-in is required.
+
 ## Original 2D game
 
 Start outside Ortiz Bodega with a backpack of water, a round nozzle and a scraper. Wash the sidewalk and scrape off all five pieces of gum to earn $100 for four square metres. An adjustable nozzle, stronger sprayer or hose costs $75 each. Work your way through 100 contracts to the Great Pyramid of Giza.

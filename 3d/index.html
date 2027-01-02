@@ -99,7 +99,7 @@ dialog button:hover{color:#102c1d;background:#ffe2a8}
 #offers b{font-size:16px;letter-spacing:-.025em}
 #offers span{font-size:13px;color:#d2dfdc}
 #offers em{font-style:normal;font-weight:680;color:var(--gold);font-size:13px}
-#store,#browse,#saveGames{color:var(--gold);font-weight:700;border:1px solid #ffd17170;border-radius:6px;padding:8px 10px}
+:is(#store,#browse,#saveGames,#highScores){color:var(--gold);font-weight:700;border:1px solid #ffd17170;border-radius:6px;padding:8px 10px}
 #overview{position:absolute;pointer-events:none;left:3%;bottom:14%;border-radius:8px;background:#10221ee8;max-width:40%;width:244px;z-index:2}
 #footer{gap:10px}
 @media(max-width:850px){#offers{grid-template-columns:1fr}}
@@ -107,9 +107,9 @@ dialog button:hover{color:#102c1d;background:#ffe2a8}
 aside{gap:clamp(8px,1.65vh,22px)}
 .group{gap:clamp(4px,1vh,12px);padding-top:clamp(6px,1.4vh,18px)}
 .links{display:grid;gap:6px}
-#store,#browse,#saveGames{padding:6px 9px}
+:is(#store,#browse,#saveGames,#highScores){padding:6px 9px}
 #store{background:var(--gold);color:#1a3029}
-#store:hover,#browse:hover,#saveGames:hover{background:#ffe0a1;color:#192921}
+:is(#store,#browse,#saveGames,#highScores):hover{background:#ffe0a1;color:#192921}
 #store kbd{border-color:#1b302952}
 #receiptStore{margin-top:9px;background:#fff1;color:white}
 #boardTop button{white-space:nowrap}
@@ -131,8 +131,8 @@ aside{gap:clamp(8px,1.65vh,22px)}
 #shopMessage{min-height:20px;margin:15px 0;text-align:center;color:var(--blue)}
 #resume{background:#ffffff12;color:white}
 #resume:hover,#receiptStore:hover{background:#ffffff22}
-@media(max-height:750px){.group{gap:4px;padding-top:7px}aside{gap:8px;padding-block:12px}#footer{gap:5px}#totals{margin-top:0;gap:1px}#price{padding-top:4px;font-size:17px}#store,#browse,#saveGames{padding:4px 8px}}
-@media(max-height:620px){aside{gap:6px;padding-block:8px;font-size:12px}.group{gap:3px;padding-top:4px}#footer{gap:2px}kbd{line-height:16px}.brand svg{width:23%}.brand{line-height:.98;font-size:14px}#store,#browse,#saveGames{padding-block:2px}#price{font-size:15px}#shelf article{padding:10px}#shop{padding:16px}#shelf{margin-top:10px}}
+@media(max-height:750px){.group{gap:4px;padding-top:7px}aside{gap:8px;padding-block:12px}#footer{gap:5px}#totals{margin-top:0;gap:1px}#price{padding-top:4px;font-size:17px}:is(#store,#browse,#saveGames,#highScores){padding:4px 8px}}
+@media(max-height:620px){aside{gap:6px;padding-block:8px;font-size:12px}.group{gap:3px;padding-top:4px}#footer{gap:2px}kbd{line-height:16px}.brand svg{width:23%}.brand{line-height:.98;font-size:14px}:is(#store,#browse,#saveGames,#highScores){padding-block:2px}#price{font-size:15px}#shelf article{padding:10px}#shop{padding:16px}#shelf{margin-top:10px}}
 @media(max-width:630px){#shelf article{grid-template-columns:1fr auto;gap:9px;padding:9px}#shelf .drawing{display:none}#shelf button{min-width:0;padding:8px;font-size:12px}#shelf p{font-size:13px}#boardTop button{padding:8px}}
 #offers strong,#boardPrestige{display:block;font-size:13px;line-height:1.4;color:#9ddfba}
 #offers a.locked{cursor:not-allowed;background:#242728;border-color:#434648;filter:grayscale(1);color:#adadad}
@@ -174,11 +174,41 @@ aside{gap:clamp(8px,1.65vh,22px)}
 #foamMeter{background:currentColor}
 #saveGames{color:#d5eee1}
 #saveGames:hover{color:#162e22}
-#saves{width:455px;max-height:92dvh}
+#saves,#leaderboard{width:500px;padding:clamp(16px,3vw,28px)}
+#leaderboard{width:570px}
+#leaderboard h2{margin:6px 0}
+#leaderboard .line button{width:auto;padding:8px 14px;background:#ffffff15;color:white}
+#leaderboard .line button:hover{background:#ffffff26}
+#leaderboard p{font-size:14px;margin:8px 0}
+#myScore{color:var(--gold);font-size:16px;margin:14px 0}
+#leaderboard table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#leaderboard th,#leaderboard td{text-align:right;padding:9px 6px;border-bottom:1px solid var(--edge)}
+#leaderboard th{position:sticky;top:0;color:#c7e2d9;background:#223b33;font-size:13px}
+#leaderboard :is(th,td):nth-child(2){text-align:left;overflow-wrap:anywhere}
+#scoreRows td:first-child{color:#adc9bf;width:40px;text-align:center}
+#scoreRows tr:nth-child(-n+3) td:first-child{color:var(--gold);font-weight:bold}
+#scoreRows tr.mine{background:#29483d;color:#aaffd2}
+#scoreTable{overflow:auto;max-height:38dvh;overscroll-behavior:contain;border-radius:8px}
+#scoreForm label{display:block;margin-top:15px}
+#scoreForm .line{display:grid;grid-template-columns:minmax(0,1fr) auto;margin:6px 0}
+#scoreForm .line button{background:var(--gold);color:#15251d;padding:11px 14px}
+#scoreForm .line button:enabled:hover{background:#ffe2a8}
+#scoreMessage{color:#aaffd2;overflow-wrap:anywhere}
+@media(max-width:420px){#leaderboard h2{font-size:24px}#leaderboard .line button{padding:8px}#leaderboard th,#leaderboard td{padding:8px 3px}}
+#receiptScores{margin-top:9px}
+#savedList{min-width:0;border:0;margin:8px 0;padding:0}
+#savedRows{display:grid;gap:6px;max-height:30dvh;overflow:auto;overscroll-behavior:contain}
+#savedRows .line{display:grid;grid-template-columns:minmax(0,1fr) 86px;gap:8px}
+#savedRows button{padding:10px;background:#ffffff10;color:white;min-height:42px}
+#savedRows button:first-child{text-align:left;overflow-wrap:anywhere}
+#savedRows button:last-child{color:var(--gold)}
+#savedRows button:hover,#savedRows button[aria-pressed=true]{background:#305141;box-shadow:inset 0 0 0 1px var(--gold)}
+#savedRows button:focus-visible{outline-offset:-3px}
+#savedList legend{padding:0;color:#b8d9cd;margin-bottom:6px}
 #saves p{font-size:14px;margin:8px 0 18px}
-#saves form,#loadRow{display:grid;grid-template-columns:minmax(0,1fr) 86px;gap:10px;margin-top:8px}
+#saves form{display:grid;grid-template-columns:minmax(0,1fr) 86px;gap:10px;margin-top:8px}
 #saves label{font-size:13px;color:#b8d9cd;display:block;margin-top:16px}
-#saves input,#saves select{min-width:0;border:1px solid #ffffff40;background:#0c1c17;color:white;border-radius:8px;padding:10px;font:inherit}
+#saves input,#scoreForm input{min-width:0;user-select:text;border:1px solid #ffffff40;background:#0c1c17;color:white;border-radius:8px;padding:10px;font:inherit;font-size:16px}
 #saveMessage{min-height:1.5em;color:#aaffd2;overflow-wrap:anywhere}
 #closeSaves,#receiptSaves,#boardSaves{background:#ffffff12;color:white}
 #receiptSaves{margin-top:9px}
@@ -188,12 +218,12 @@ aside{gap:clamp(8px,1.65vh,22px)}
  #footer{gap:5px}
  #footer button{font-size:12px}
  #price{padding-top:5px}#totals{margin-top:0;gap:1px}
- .links{gap:4px}#store,#browse,#saveGames{padding-block:4px}
+ .links{gap:4px}:is(#store,#browse,#saveGames,#highScores){padding-block:4px}
 }
 @media(max-height:730px){
  .group{gap:3px;padding-top:4px}aside{gap:6px;padding-block:8px;font-size:13px}
  .brand svg{width:21%}kbd{font-size:11px;line-height:16px}
- #store,#browse,#saveGames{padding-block:2px}
+ :is(#store,#browse,#saveGames,#highScores){padding-block:2px}
 }
 @media(max-height:630px){
  .brand{font-size:13px}.brand svg{width:18%}
@@ -232,8 +262,8 @@ aside{gap:clamp(8px,1.65vh,22px)}
 .touch #inspect{touch-action:none;-webkit-touch-callout:none}
 @media(min-height:941px){.touch aside{gap:9px;padding-block:16px}.touch .group{gap:5px;padding-top:9px}}
 @media(max-height:940px){.touch aside{gap:6px;padding-block:9px}.touch .group{gap:3px;padding-top:5px}.touch aside kbd{line-height:18px}}
-@media(max-height:804px){.touch #stick{width:clamp(96px,15vh,118px)}.touch aside{gap:4px;font-size:13px}.touch .group small{display:none}.touch aside kbd{line-height:15px}.touch #store,.touch #browse,.touch #saveGames{padding-block:3px}}
-@media(max-height:660px){.touch aside{padding-block:6px;gap:3px;font-size:12px}.touch .group{gap:2px;padding-top:3px}.touch #stick{width:92px}.touch #store,.touch #browse,.touch #saveGames{padding-block:1px}}
+@media(max-height:804px){.touch #stick{width:clamp(96px,15vh,118px)}.touch aside{gap:4px;font-size:13px}.touch .group small{display:none}.touch aside kbd{line-height:15px}.touch :is(#store,#browse,#saveGames,#highScores){padding-block:3px}}
+@media(max-height:660px){.touch aside{padding-block:6px;gap:3px;font-size:12px}.touch .group{gap:2px;padding-top:3px}.touch #stick{width:92px}.touch :is(#store,#browse,#saveGames,#highScores){padding-block:1px}}
 #trigger{display:none}
 .touch #trigger{
  --rim:#91dcff;display:flex;flex-direction:column;justify-content:center;gap:3px;z-index:3;
@@ -376,7 +406,8 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <div id="totals"><div class="line">Balance<b id="cash"></b></div><div class="line">Prestige<b id="prestige"></b></div></div>
 <div class="links"><button id="store" data-store>Store <kbd>B</kbd></button>
 <button id="browse">Job board <kbd>J</kbd></button>
-<button id="saveGames" data-saves>Save / Load <span aria-hidden="true">↗</span></button></div>
+<button id="saveGames" data-saves>Save / Load <span aria-hidden="true">↗</span></button>
+<button id="highScores" data-scores>Leaderboard</button></div>
 <div id="stick" role="group" aria-label="Walk. Drag the joystick in any direction and release to stop.">
 <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M45 13l5-5 5 5 M87 45l5 5-5 5 M45 87l5 5 5-5 M13 45l-5 5 5 5"/></svg>
 <i></i>
@@ -407,18 +438,33 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="dirtPanel"><b id="gum"></b><button id="recommendation" type="button" disabled></button></span></div>
-<div id="version">Version 0.1.14</div>
+<div id="version">Version 0.1.15</div>
 </main>
 <dialog id="saves" aria-labelledby="savesTitle">
 <small>Pressure Washing Tycoon · 3D</small><h2 id="savesTitle">Save / Load</h2>
 <p>Keep your business and your exact washing progress in this browser.</p>
 <label for="saveName">Game name</label>
 <form id="saveForm"><input id="saveName" required maxlength="32" autocomplete="off" placeholder="Name your game"><button id="saveNow">Save</button></form>
-<label for="savedList">Saved games</label>
-<div id="loadRow"><select id="savedList"></select><button id="loadNow" disabled>Load</button></div>
-<p>Loading replaces your current job and business.</p>
+<p>Select a saved name to update it, or choose Load to resume that game.</p>
+<fieldset id="savedList"><legend>Saved games</legend><div id="savedRows"></div></fieldset>
 <p id="saveMessage" role="status"></p>
 <button id="closeSaves">Back</button>
+</dialog>
+<dialog id="leaderboard" aria-labelledby="scoresTitle">
+ <div class="line"><small>Pressure Washing Tycoon · 3D</small><button autofocus id="closeScores">Close</button></div>
+ <div class="line"><h2 id="scoresTitle">Leaderboard</h2><button id="refreshScores">Refresh</button></div>
+ <p>Public top 100 by prestige. Ties go to the player with more distinct paid jobs.</p>
+ <div id="myScore"></div>
+ <div id="scoreTable">
+  <table aria-label="Public high scores"><thead><tr><th>Rank</th><th>Player</th><th>Prestige</th><th>Jobs</th></tr></thead><tbody id="scoreRows"></tbody></table>
+  <p id="scoreState" role="status"></p>
+ </div>
+ <form id="scoreForm">
+  <label for="publicName">Public nickname</label>
+  <div class="line"><input id="publicName" required maxlength="24" autocomplete="off" placeholder="Choose a nickname"><button id="submitScore">Post score</button></div>
+  <p>Only your nickname, prestige and job count are shared. Each nickname keeps its best score.</p>
+ </form>
+ <p id="scoreMessage" role="status"></p>
 </dialog>
 <dialog id="shop" aria-labelledby="storeTitle">
  <div class="line"><h2 id="storeTitle">Equipment store</h2><div class="wallet"><small>Balance</small><b id="storeCash"></b></div></div>
@@ -455,7 +501,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
  <circle cx="24" cy="22" r="15.5" fill="#473913" stroke="#ffcf5d"/>
  <path d="m24 9 3.7 8 9 .9-6.6 6.2 1.8 9-7.9-4.5-7.9 4.5 1.8-9-6.6-6.2 9-.9z" fill="#ffe698"/>
 </symbol></svg>
-<dialog id="board"><div id="boardTop"><div><h2>Job board</h2><b id="boardPrestige"></b></div><div class="line"><button id="boardReviews">★ Reviews</button><button data-store>Store</button><button id="boardSaves" data-saves>Save / Load</button><button id="back">Back to job</button></div></div>
+<dialog id="board"><div id="boardTop"><div><h2>Job board</h2><b id="boardPrestige"></b></div><div class="line"><button id="boardReviews">★ Reviews</button><button data-store>Store</button><button data-scores>Leaderboard</button><button id="boardSaves" data-saves>Save / Load</button><button id="back">Back to job</button></div></div>
 <section id="awards" aria-label="Achievements">
  <svg aria-hidden="true"><use href="#goldMedal"/></svg>
  <div class="awardCopy"><h3>Achievements · <b id="awardTotal"></b></h3>
@@ -476,7 +522,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <div><div id="awardTitle"></div><div id="awardDetails"></div></div></div><button id="receiptReview" hidden>
  <span class="line"><span role="img" id="receiptStars"></span><span>Read &amp; reply ›</span></span>
  <span id="receiptQuote"></span>
-</button><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
+</button><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="receiptScores" data-scores hidden>Leaderboard</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
 <dialog id="reviewBoard" aria-labelledby="reviewTitle">
  <div class="line"><h2 id="reviewTitle">Customer reviews</h2><button id="closeReviews" autofocus>Close</button></div>
  <div class="reviewLayout">
@@ -493,6 +539,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=0.1.14"></script>
+<script type="module" src="./game.js?v=0.1.15"></script>
 </body>
 </html>
