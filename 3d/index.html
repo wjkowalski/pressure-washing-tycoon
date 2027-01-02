@@ -456,7 +456,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="dirtPanel"><b id="gum"></b><button id="recommendation" type="button" disabled></button></span></div>
-<div id="version">Version 0.1.16</div>
+<div id="version">Version 0.1.17</div>
 </main>
 <dialog id="robotPanel" aria-labelledby="robotTitle">
  <div class="line"><small id="robotLevelName"></small><button id="closeRobot" autofocus>Close</button></div>
@@ -515,6 +515,8 @@ aside{gap:clamp(8px,1.65vh,22px)}
  <p id="foamInfo">Press F for foam or water. C changes bottles. Rinse within 3 m. Each bottle lasts 30 seconds. Refilling doubles that product’s next refill price.</p>
  <article id="magickAd"><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 3h14v4h-6l-1 5 4 5v12H3V18l4-7V7H4zM6 20h6M6 24h6M18 17q6 0 6-8 0 8 6 8-6 0-6 8 0-8-6-8ZM22 4h6m-3-3v6"/></svg></div><div><h3>Billy Bob’s Magick Stain-Away <span id="magickLevel"></span></h3><p>M to select · Stains vanish on contact. No rinse. 10 seconds per $1,000 bottle.</p></div><button id="magick" disabled>Reload to update</button></article>
  <article><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="17" rx="13" ry="7"/><path d="M3 17v4c0 4 6 7 13 7s13-3 13-7v-4M11 17V9c0-4 10-4 10 0v8c0 3-10 3-10 0ZM11 9c0 3 10 3 10 0M14 15h4"/></svg></div><div><h3>Automatic washing robot <span id="robotLevel"></span></h3><p id="robotInfo"></p></div><button id="robot" data-part="robot" disabled>Reload to update</button></article>
+ <article hidden><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 24a13 13 0 1 1 22 0H5ZM6 17h2M9 10l2 2M16 7v3M24 17h2M17 18l6-8"/><circle cx="16" cy="20" r="2"/></svg></div><div><h3>Robot speed <span id="robotSpeedLevel"></span></h3><p id="robotSpeedInfo"></p></div><button id="robotSpeed" data-part="robotSpeed" disabled></button></article>
+ <article hidden><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="10" rx="12" ry="5"/><path d="M4 10v4c0 7 24 7 24 0v-4M4 25h24M8 21l-4 4 4 4M24 21l4 4-4 4"/></svg></div><div><h3>Robot size <span id="robotSizeLevel"></span></h3><p id="robotSizeInfo"></p></div><button id="robotSize" data-part="robotSize" disabled></button></article>
  <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="M4 21V9l4-6 4 6v12zm16 0V9l4-6 4 6v12ZM8 24v5m16-5v5M12 10h8v9h-8Z"/></svg></div><div><h3>Jet pack <span id="packLevel"></span></h3><p id="packInfo"></p></div><button id="pack" data-part="pack"></button></article>
  <article id="specsAd">
   <svg viewBox="0 0 112 88" aria-hidden="true">
@@ -576,6 +578,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=0.1.16"></script>
+<script type="module" src="./game.js?v=0.1.17"></script>
 </body>
 </html>
