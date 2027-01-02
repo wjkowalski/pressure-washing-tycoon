@@ -6,6 +6,8 @@
 
 In the 3D game, buy the adjustable nozzle and press **N** or select the nozzle on screen to cycle through Round, Focused jet, Wide fan, Mister and Pinpoint. Mister spreads a fine spray over a wide area. Pinpoint concentrates pressure in the joints between bricks and stays narrow as you upgrade.
 
+Each foam starts with 500 millilitres. Open the store with **B** to upgrade each bottle separately to 1, 2, 4 or 8 litres. Each upgrade includes a full bottle and costs twice the previous purchase price. A full refill starts at $25 and doubles only when the bottle size doubles. Partial refills cost only as much as the missing foam. Press **F** to switch between foam and water and **C** to change bottles.
+
 Buy washing robots for $10,000 each in the store (**B**). On ground jobs, click a robot or press **P** and choose its number to program, pause or resume it. Other robots keep their own instructions. **Neat rows** follows parallel passes. **Outside in** follows the outer edge first, then spirals inward around obstacles. **Inside Out** starts at the nearest washable spot to the middle and spirals out to the edges. **Random** changes direction as it goes. **Write words** washes a short message into a patch of grime and stops. Use letters, numbers and spaces. Longer messages need more space. Robots need two passes on stubborn stains unless the stains have been foamed first.
 
 Choose a robot under **Upgrades for** in the store or open **Upgrades** from its controls. **Spot Clean** costs $10,000 per robot. Select it in the robot panel to seek out remaining dirt, revisit stubborn stains and stop when the ground is clean. With the **Gum scraper** installed, Spot Clean also seeks out remaining chewing gum.

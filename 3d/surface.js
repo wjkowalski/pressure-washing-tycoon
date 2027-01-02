@@ -3,10 +3,10 @@ import * as T from './three.module.min.js';
 // The byte stored at each pixel identifies the visible mark, even on mixed jobs.
 // Keep the cleaner codes stable. Older saved foam always means Eco Detergent.
 export const cleaners={
- detergent:{code:0,name:'Eco Detergent',stock:'foamLeft',refills:'refills',color:'#ff71ae'},
- degreaser:{code:1,name:'Degreaser',stock:'greaseLeft',refills:'greaseRefills',color:'#ffa338'},
- mossRemover:{code:2,name:'Moss Remover',stock:'mossLeft',refills:'mossRefills',color:'#61e980'},
- scaleRemover:{code:3,name:'Scale Remover',stock:'scaleLeft',refills:'scaleRefills',color:'#61b4ff'}
+ detergent:{code:0,name:'Eco Detergent',stock:'foamLeft',color:'#ff71ae'},
+ degreaser:{code:1,name:'Degreaser',stock:'greaseLeft',color:'#ffa338'},
+ mossRemover:{code:2,name:'Moss Remover',stock:'mossLeft',color:'#61e980'},
+ scaleRemover:{code:3,name:'Scale Remover',stock:'scaleLeft',color:'#61b4ff'}
 };
 export const foamColors=[];
 for(const {code,color} of Object.values(cleaners))foamColors[code]=new T.Color(color);

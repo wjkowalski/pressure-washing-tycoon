@@ -163,6 +163,8 @@ aside{gap:clamp(8px,1.65vh,22px)}
 #shelf .solution svg{stroke:var(--accent)}
 #shelf .solution{border-left:3px solid var(--accent)}
 #shelf .solution b{color:#f7e6be}
+#shelf .foamActions{display:grid;gap:4px}
+#shelf .foamActions button{justify-content:center;padding:7px 10px;font-size:13px}
 #shelf #foamInfo{margin:0;font-size:13px}
 #lower #tool[data-fluid="FOAM"],#lower #tool[data-fluid="WATER"]{text-shadow:none;font-weight:750;color:#0b2530;box-shadow:0 2px 9px #0004}
 #lower #tool[data-fluid="WATER"]{background:#8cddff}
@@ -170,6 +172,8 @@ aside{gap:clamp(8px,1.65vh,22px)}
 @media(max-height:770px){#shelf article{padding:8px;gap:10px}#shelf{gap:6px;margin-top:10px}#shelf p{font-size:13px}#shopMessage{margin:8px 0}}
 @media(max-height:625px){#shelf h3{font-size:15px}#shelf article{padding-block:5px}#shelf p{font-size:12px;margin:0}#shop{padding-block:12px}#shopMessage{margin:5px 0}#resume{padding:8px}}
 #foamGauge{color:var(--foam);margin-top:10px}
+#tank #foamGauge .stats{font-size:13px;flex-wrap:wrap;row-gap:2px}
+#foamRemaining{white-space:nowrap;margin-left:auto}
 #foamGauge.low #foamRemaining{color:#ffbe7f}
 #foamMeter{background:currentColor}
 #saveGames{color:#d5eee1}
@@ -470,7 +474,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="dirtPanel"><b id="gum"></b><button id="recommendation" type="button" disabled></button></span></div>
-<div id="version">Version 0.1.23</div>
+<div id="version">Version 0.1.24</div>
 </main>
 <dialog id="robotPanel" aria-labelledby="robotTitle">
  <div class="line"><small id="robotLevelName"></small><button id="closeRobot" autofocus>Close</button></div>
@@ -531,7 +535,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
  <article><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 13V8h10l3 4M16 15l11 5 3 4-16-3M2 16a7 7 0 1 0 14 0 7 7 0 1 0-14 0ZM6 16h6m-3-3v6"/></svg></div><div><h3>Leaf Blower <span id="blowerLevel"></span></h3><p>G to equip. Quickly clears leaves and light trash. <b id="blowerWarning">Hitting a pedestrian with the blower costs 0.25 prestige per person.</b></p></div><button id="blower" disabled></button></article>
  <small id="foams">Cleaning products</small>
  <p id="productLock" hidden>Unlock after your first paid job.</p>
- <p id="foamInfo">Press F for foam or water. C changes bottles. Rinse within 3 m. Each bottle lasts 30 seconds. Refilling doubles that product’s next refill price.</p>
+ <p id="foamInfo">Press F for foam or water. C changes bottles. Rinse within 3 m. Upgrades double capacity and include a full bottle. Pay only for the foam you refill.</p>
  <article id="magickAd"><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 3h14v4h-6l-1 5 4 5v12H3V18l4-7V7H4zM6 20h6M6 24h6M18 17q6 0 6-8 0 8 6 8-6 0-6 8 0-8-6-8ZM22 4h6m-3-3v6"/></svg></div><div><h3>Billy Bob’s Magick Stain-Away <span id="magickLevel"></span></h3><p>M to select · Stains vanish on contact. No rinse. 10 seconds per $1,000 bottle.</p></div><button id="magick" disabled>Reload to update</button></article>
  <article><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="17" rx="13" ry="7"/><path d="M3 17v4c0 4 6 7 13 7s13-3 13-7v-4M11 17V9c0-4 10-4 10 0v8c0 3-10 3-10 0ZM11 9c0 3 10 3 10 0M14 15h4"/></svg></div><div><h3>Automatic washing robot <span id="robotLevel"></span></h3><p id="robotInfo"></p></div><button id="robot" data-part="robot" disabled>Reload to update</button></article>
  <label hidden id="robotUpgrades">Upgrades for <select id="shopRobot" class="robotChoice" aria-label="Choose robot to upgrade"></select></label>
@@ -601,6 +605,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=0.1.23"></script>
+<script type="module" src="./game.js?v=0.1.24"></script>
 </body>
 </html>

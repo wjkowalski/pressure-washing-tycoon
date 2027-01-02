@@ -1,11 +1,11 @@
-import {randomRun,lettering,rowCuts,spiralRoute,spotFinder} from './robot.js?v=0.1.23';
-import {openScores} from './leaderboard.js?v=0.1.23';
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.23';
-import {scatterDebris} from './debris.js?v=0.1.23';
-import {floorBand} from './campaign.js?v=0.1.23';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.23';
-import {landmark} from './locations.js?v=0.1.23';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.23';
+import {randomRun,lettering,rowCuts,spiralRoute,spotFinder} from './robot.js?v=0.1.24';
+import {openScores} from './leaderboard.js?v=0.1.24';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.24';
+import {scatterDebris} from './debris.js?v=0.1.24';
+import {floorBand} from './campaign.js?v=0.1.24';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.24';
+import {landmark} from './locations.js?v=0.1.24';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.24';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1683,13 +1683,17 @@ for(const [item,{name,color}] of Object.entries(cleaners)){
  card.className='solution';
  card.style.setProperty('--accent',color);
  card.innerHTML=`<div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 3h8v4H8zM9 7v3l-4 5v12a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V13l-4-4h-8V7M18 12h4l2 3v3h-6zM10 25c-1-6 3-7 7-7 0 4-1 8-7 7zm-1 1 5-5"/></svg></div>
- <div><h3>${name} <span id="${item}Level"></span></h3><p>${foamUses[item]} · Full refill <b id="${item}Refill"></b></p></div><button id="${item}" disabled></button>`;
+ <div><h3>${name} <span id="${item}Level"></span></h3><p>${foamUses[item]} · Full refill <b id="${item}Refill"></b></p></div>
+ <div class="foamActions"><button id="${item}" disabled></button><button id="${item}Upgrade" hidden></button></div>`;
  $('magickAd').before(card);
+ $(item+'Upgrade').onclick=e=>{if(e.detail<=1)buy(item,true)};
 }
+const bottleSizes=[500,1000,2000,4000,8000]; // millilitres
+const bottlePrices=base=>bottleSizes.map(size=>base*size/bottleSizes[0]);
 const costs={
  sprayer:[75,175,650,1800,5400,15700,43000,112000,280000],
  nozzle:[75,210,710,2000,6100,16200,46000,116000,289000],
- hose:[75],blower:[250],detergent:[75],degreaser:[125],mossRemover:[125],scaleRemover:[125],magick:[1000],
+ hose:[75],blower:[250],detergent:bottlePrices(75),degreaser:bottlePrices(125),mossRemover:bottlePrices(125),scaleRemover:bottlePrices(125),magick:[1000],
  robot:[10000],robotSpeed:[10000,20000],robotSize:[10000,20000],robotSpot:[10000],robotFoam:[10000],robotScraper:[10000],
  pack:[18000,39000,85000],specs:[499999.95]
 };
@@ -1716,13 +1720,18 @@ function nozzleWidth(){
 const nozzleDepth=()=>patterns[mode].pinpoint?nozzleWidth():.15*widthScale()*patterns[mode].depth*(soaping?1.5:1);
 const streamPower=()=>patterns[mode].force*power()*(connected?1:.8);
 const fullReach=()=>.5*Math.min(1,streamPower());
-// Keep the 60-unit bottle used in existing saves. Only the flow changes.
-const bottle=60,refillCents=2500,foamPerSecond=bottle/30,magickSeconds=10;
+// The sprayer dispenses one litre per minute at every bottle size.
+const foamFlow=1000/60,centsPerMl=5,magickSeconds=10;
 let productDirty=false;
 function flushProducts(){if(productDirty)saveLedger()}
 const ownedCleaners=()=>Object.keys(cleaners).filter(item=>gear[item]);
 const foamStock=(item=ledger.cleaner)=>ledger[cleaners[item].stock];
-function foamPercent(item){return Math.min(100,Math.ceil(foamStock(item)/bottle*100))+'%'}
+const foamCapacity=(item=ledger.cleaner)=>bottleSizes[Math.max(0,gear[item]-1)];
+const bottleLabel=size=>size>=1000?size/1000+' L':size+' mL';
+function foamVolume(item){
+ const left=Math.ceil(foamStock(item)),size=foamCapacity(item);
+ return (size>=1000?left/1000:left)+' / '+bottleLabel(size);
+}
 function loadGear(){
  // Old careers owned one robot, first with combined and then separate upgrades.
  if(!Array.isArray(ledger.robots)){
@@ -1753,11 +1762,13 @@ function loadGear(){
   ledger.reviews=ledger.reviews.filter(r=>latest.get(r.job)===r);
  }
  ledger.streak??=0;
- // Keep the original foamLeft and refills fields for existing Eco owners.
- for(const [item,{stock,refills}] of Object.entries(cleaners)){
-  ledger[stock]=gear[item]?clamp(ledger[stock]??bottle,0,bottle):0;
-  if(!Number.isSafeInteger(ledger[refills])||ledger[refills]<0)ledger[refills]=0;
+ // Old saves used 60 units per bottle. Keep the fraction left in each one.
+ for(const [item,{stock}] of Object.entries(cleaners)){
+  const size=foamCapacity(item);
+  const left=ledger.foamUnit==='mL'?ledger[stock]??size:(ledger[stock]??60)/60*size;
+  ledger[stock]=gear[item]?clamp(left,0,size):0;
  }
+ ledger.foamUnit='mL';
  const choices=ownedCleaners();
  if(!choices.includes(ledger.cleaner))ledger.cleaner=choices[0]||'detergent';
  ledger.magickLeft=gear.magick?clamp(ledger.magickLeft??0,0,magickSeconds):0;
@@ -1774,15 +1785,14 @@ function lockedItem(item){
  if(robotUpgrade(item))return !ledger.robots.length;
  return !gear[item]&&ledger.completed.length<(cleaners[item]?1:unlockJobs[item]||0);
 }
-const fullRefill=item=>refillCents*2**ledger[cleaners[item].refills];
 function itemLevel(item){
  if(item==='robot')return ledger.robots.length;
  return robotUpgrade(item)?ledger.robots[selectedRobot]?.[item]||0:gear[item];
 }
-function offer(item){
+function offer(item,upgrade=false){
  if(item==='robot')return costs.robot[0]*100;
  if(item==='magick'&&gear.magick)return Math.ceil((magickSeconds-ledger.magickLeft)*costs.magick[0]*100/magickSeconds);
- if(cleaners[item]&&gear[item])return Math.ceil((bottle-foamStock(item))*fullRefill(item)/bottle);
+ if(cleaners[item]&&gear[item]&&!upgrade)return Math.ceil((foamCapacity(item)-foamStock(item))*centsPerMl);
  return (costs[item][itemLevel(item)]||0)*100;
 }
 function robotChoices(select){
@@ -1807,9 +1817,17 @@ function displayShop(message=''){
    $('robotLevel').textContent=level+' owned';
    button.textContent='Buy another · '+money(price);
   }
-  if(cleaners[item])$(item+'Refill').textContent=money(fullRefill(item));
+  if(cleaners[item]){
+   $(item+'Refill').textContent=money(foamCapacity(item)*centsPerMl);
+   $(item+'Level').textContent=level?foamVolume(item):bottleLabel(foamCapacity(item));
+   const upgrade=$(item+'Upgrade'),cost=offer(item,true);
+   upgrade.hidden=!level;
+   upgrade.disabled=!stored||!cost||cost>ledger.cash;
+   upgrade.textContent=cost?'Upgrade to '+bottleLabel(bottleSizes[level])+' · '+money(cost):'Max capacity';
+   upgrade.setAttribute('aria-label',cleaners[item].name+' · '+upgrade.textContent);
+  }
   if((cleaners[item]||item==='magick')&&level){
-   $(item+'Level').textContent=(item==='magick'?magickTime():foamPercent(item))+' left';
+   if(item==='magick')$(item+'Level').textContent=magickTime()+' left';
    button.textContent=price?'Refill · '+money(price):'Full';
   }
   if(lockedItem(item))button.textContent='Locked';
@@ -1838,20 +1856,19 @@ function openShop(){
  $('resume').textContent=board.open?'Back to job board':finished?'Back to invoice':'Back to job';
  shop.showModal();
 }
-function buy(item){
- if(!shop.open||!stored)return;
- const before=itemLevel(item),quoted=offer(item),target=selectedRobot;
+function buy(item,upgrade=false){
+ if(!shop.open||!stored||upgrade&&(!cleaners[item]||!gear[item]))return;
+ const before=itemLevel(item),quoted=offer(item,upgrade),target=selectedRobot;
  readLedger();
- const price=offer(item);
+ const price=offer(item,upgrade);
  if(lockedItem(item)||price!==quoted||before!==itemLevel(item)||target!==selectedRobot||!price||price>ledger.cash||!stored){
   equipmentUI();displayShop('Balance and equipment refreshed.');return;
  }
  const oldCapacity=capacity(),previousLedger={...ledger};
  ledger.cash-=price;
  if(cleaners[item]){
-  const {stock,refills}=cleaners[item];
-  if(before)ledger[refills]++;
-  gear[item]=1;ledger[stock]=bottle;ledger.cleaner=item;
+  if(!before||upgrade)gear[item]++;
+  ledger[cleaners[item].stock]=foamCapacity(item);ledger.cleaner=item;
  }else if(item==='magick'){
   gear.magick=1;ledger.magickLeft=magickSeconds;
  }else if(item==='robot'){
@@ -1880,7 +1897,7 @@ function buy(item){
   item==='robotScraper'?name+' now scrapes up chewing gum automatically.':
   item==='blower'?'Leaf Blower ready · G to equip. Hitting a pedestrian costs 0.25 prestige.':
   item==='magick'?'Stain-Away ready · M to select or switch back to water.':
-  cleaners[item]?cleaners[item].name+' selected · F for foam or water. C to change cleaner.':
+  cleaners[item]?cleaners[item].name+' · '+bottleLabel(foamCapacity(item))+' full. F for foam or water. C to change cleaner.':
   item==='nozzle'?'Nozzle fitted. Press N to change the spray.':
   gear.sprayer===2?'Sprayer upgraded. Press L to lock the spray.':'Power sprayer fitted.');
 }
@@ -1908,9 +1925,9 @@ function waterUI(){
  }
  $('foamGauge').hidden=!gear[ledger.cleaner];
  if(gear[ledger.cleaner]){
-  $('foamRemaining').textContent=foamPercent();
-  $('foamMeter').style.transform='scaleX('+(foamStock()/bottle)+')';
-  $('foamGauge').classList.toggle('low',foamStock()<=6);
+  $('foamRemaining').textContent=foamVolume();
+  $('foamMeter').style.transform='scaleX('+(foamStock()/foamCapacity())+')';
+  $('foamGauge').classList.toggle('low',foamStock()<=foamCapacity()*.1);
  }
 }
 function setLock(value){
@@ -1983,7 +2000,7 @@ function selectCleaner(item,equip){
  ledger.cleaner=item;
  if(equip){magick=false;soaping=true;focus=true}
  saveLedger();equipmentUI();
- say(cleaners[item].name+' · '+foamPercent()+' left',1.4);
+ say(cleaners[item].name+' · '+foamVolume()+' left',1.4);
 }
 function changeCleaner(){
  const choices=ownedCleaners();
@@ -2844,12 +2861,13 @@ function update(dt,time){
  }
  if(spray){
   const supply=magick?'magickLeft':soaping?cleaners[ledger.cleaner].stock:null;
-  const flow=soaping?foamPerSecond:1;
+  const flow=soaping?foamFlow:1;
   const t=Math.min(dt,connected?dt:tank,supply?ledger[supply]/flow:dt);
   if(supply&&t>0){
    const before=ledger[supply],remaining=before-t*flow;
    ledger[supply]=remaining<1e-8?0:remaining;productDirty=true;
-   if(Math.ceil(before)!==Math.ceil(ledger[supply]))flushProducts();
+   const step=soaping?10:1;
+   if(Math.ceil(before/step)!==Math.ceil(ledger[supply]/step))flushProducts();
    if(!ledger[supply]&&locked)setLock(false);
   }
   if(!connected){tank=Math.max(0,tank-t);if(!tank&&locked)setLock(false)}
