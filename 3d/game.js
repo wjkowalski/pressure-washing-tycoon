@@ -1,9 +1,9 @@
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.12';
-import {scatterDebris} from './debris.js?v=0.1.12';
-import {floorBand} from './campaign.js?v=0.1.12';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.12';
-import {landmark} from './locations.js?v=0.1.12';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.12';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.13';
+import {scatterDebris} from './debris.js?v=0.1.13';
+import {floorBand} from './campaign.js?v=0.1.13';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.13';
+import {landmark} from './locations.js?v=0.1.13';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.13';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -603,7 +603,10 @@ function buildLocation(){
 // One plan in world metres drives the mesh, previews, cleaning and remaining dirt.
 const ppm=large?(site.area<500?64:32):id===1?240:id<5?160:112;
 let sections,debris;
-const width=Math.round((xmax-xmin)*ppm),height=Math.round((zmax-zmin)*ppm),count=large?0:width*height;
+// Tiled masks can include a partially covered last row or column. Let the
+// mask decide which edge pixels are washable, including in saved games.
+const pixelExtent=large?Math.ceil:Math.round;
+const width=pixelExtent((xmax-xmin)*ppm),height=pixelExtent((zmax-zmin)*ppm),count=large?0:width*height;
 let area=0;
 const pavement=large?null:canvas(width,height),paint=pavement?.createImageData(width,height);
 const amount=new Float32Array(count),hardness=new Float32Array(count),damp=new Float32Array(count);

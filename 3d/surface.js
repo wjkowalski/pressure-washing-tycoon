@@ -488,15 +488,21 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
   changed.clear();
  }
  function overview(ctx){
+  // Only untouched tiles are solid pink. A pink base under the previews
+  // would show through their transparent edges even after a perfect wash.
+  ctx.save();ctx.beginPath();
+  for(const s of sections.values())if(!s.values)ctx.rect(x0+s.left,z0+s.top,meters,meters);
+  ctx.clip();
   plan(ctx,job,'#ff4175');
+  ctx.restore();
   for(const s of sections.values())if(s.values){
    if(!s.preview)s.preview=canvas(64);
    if(s.dirty){
     const preview=s.preview.createImageData(64,64),stride=res/64;
     for(let j=0;j<res;j++)for(let i=0;i<res;i++){
-     const p=s.values[i+j*res];if(p===outside)continue;
+     if(s.values[i+j*res]>=outside)continue;
      const k=4*(Math.floor(i/stride)+64*Math.floor(j/stride));
-     if(preview.data[k]!==255)preview.data.set(p<255?[255,65,117,255]:[86,118,106,255],k);
+     if(!preview.data[k])preview.data.set([255,65,117,255],k);
     }
     s.preview.putImageData(preview,0,0);s.dirty=false;
    }
