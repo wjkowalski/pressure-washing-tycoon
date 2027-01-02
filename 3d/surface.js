@@ -530,18 +530,21 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    ctx.drawImage(s.preview.canvas,x0+s.left,z0+s.top,meters,meters);
   }
  }
- // Inspect once per invoice. Tiny cuts at a tile boundary can contain no
- // playable pixels. Untouched tiles need only the same outline used by prepare.
- function hasDirt(){
+ // Reuse the clean prefix for inspection and scoring. Untouched slivers
+ // along a tile boundary may have no playable pixels at all.
+ function firstDirt(){
   for(const s of sections.values()){
-   if(!s.values){
+   if(s.values){
+    while(s.values[s.firstDirty]>=outside)s.firstDirty++;
+   }else if(s.firstDirty===undefined){
     const alpha=coverage(s);
-    for(let i=3;i<alpha.length;i+=4)if(alpha[i]>=128)return true;
-   }else{
-    for(let i=0;i<s.values.length;i++)if(s.values[i]<outside)return true;
+    s.firstDirty=0;
+    while(s.firstDirty<res*res&&alpha[4*s.firstDirty+3]<128)s.firstDirty++;
    }
+   const i=s.firstDirty;
+   if(i<res*res)return {x:x0+s.left+(i%res+.5)/ppm,z:z0+s.top+(Math.floor(i/res)+.5)/ppm};
   }
-  return false;
+  return null;
  }
  function reset(){
   for(const s of sections.values())if(s.values){
@@ -549,6 +552,7 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    s.foam?.dispose();s.foamy=false;
    if(s.product)s.productMask.value.dispose();
    s.productMask=null;
+   s.firstDirty=undefined;
    s.values=s.tex=s.preview=s.foam=s.foamMask=s.product=null;
   }
   changed.clear();
@@ -567,5 +571,5 @@ export function terrain(job,ppm,canvas,slice,plan,project=pose){
    changed.add(s);
   }
  }
- return {mesh,primary,treatedAt,visibleMark,dirtyIn,cleanAt,show,overview,hasDirt,reset,snapshot,restore};
+ return {mesh,primary,treatedAt,visibleMark,dirtyIn,cleanAt,show,overview,firstDirt,reset,snapshot,restore};
 }

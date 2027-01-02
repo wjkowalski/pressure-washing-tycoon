@@ -1,11 +1,11 @@
-import {randomRun,lettering,rowCuts,spiralRoute,spotFinder} from './robot.js?v=0.1.25';
-import {openScores} from './leaderboard.js?v=0.1.25';
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.25';
-import {scatterDebris} from './debris.js?v=0.1.25';
-import {floorBand} from './campaign.js?v=0.1.25';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.25';
-import {landmark} from './locations.js?v=0.1.25';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.25';
+import {randomRun,lettering,rowCuts,spiralRoute,spotFinder} from './robot.js?v=0.1.26';
+import {openScores} from './leaderboard.js?v=0.1.26';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.26';
+import {scatterDebris} from './debris.js?v=0.1.26';
+import {floorBand} from './campaign.js?v=0.1.26';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.26';
+import {landmark} from './locations.js?v=0.1.26';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.26';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -886,12 +886,14 @@ function scrape(hit,robot=null){
  return removed;
 }
 function remainingGum(){return gums.reduce((sum,p)=>sum+Number(p.visible),0)}
-// A weighted area total can round to the full area with a speck still
-// showing. For a perfect score, consult the same pixels used by Find dirt.
-function hasDirt(){
- if(large)return sections.hasDirt();
- for(let i=0;i<count;i++)if(hardness[i]&&amount[i]<1)return true;
- return false;
+// Only advance past fully washed pixels. The area total can round to 100%
+// with a speck still present, so inspection and scoring use this same test.
+let dirtIndex=0;
+function firstDirt(){
+ if(large)return sections.firstDirt();
+ while(dirtIndex<count&&(!hardness[dirtIndex]||amount[dirtIndex]>=1))dirtIndex++;
+ if(dirtIndex===count)return null;
+ return {x:xmin+(dirtIndex%width+.5)/ppm,z:zmin+(Math.floor(dirtIndex/width)+.5)/ppm};
 }
 
 // Build the pressure gun in camera space, with the muzzle aligned to the actual hit.
@@ -1373,7 +1375,28 @@ $('again').onclick=()=>{
  if(finished){readLedger();if(!eligible(site)){openBoard();return}}
  modal.close();reset();play.focus();
 };
+// Keep the marker legible even when a single dirty pixel is smaller than
+// a screen pixel. The same ring sits above the player arrow on the map.
+const dirtTarget=$('dirtTarget');
+{
+ const ctx=dirtTarget.getContext('2d');
+ ctx.beginPath();ctx.arc(48,48,34,0,2*PI);
+ for(const [color,line] of [['#271326',17],['white',12],['#ff256a',7]]){
+  ctx.strokeStyle=color;ctx.lineWidth=line;ctx.stroke();
+ }
+ ctx.beginPath();ctx.arc(48,48,6,0,2*PI);
+ ctx.lineWidth=4;ctx.strokeStyle='white';ctx.stroke();ctx.fillStyle='#ff256a';ctx.fill();
+}
 function overview(){
+ const spot=dirtVision()&&done>=area*.99?firstDirt():null;
+ dirtTarget.hidden=true;
+ if(spot){
+  const {x,z}=spot,p=v(...pose(site,x,z,floorAt(x,z)+.003)).project(renderedCamera);
+  if(Math.abs(p.x)<=1&&Math.abs(p.y)<=1&&Math.abs(p.z)<=1){
+   dirtTarget.style.left=(1+p.x)*50+'%';dirtTarget.style.top=(1-p.y)*50+'%';
+   dirtTarget.hidden=false;
+  }
+ }
  const map=$('overview');map.hidden=!highlight;if(!highlight)return;
  const ctx=map.getContext('2d');
  ctx.clearRect(0,0,488,348);ctx.save();
@@ -1397,10 +1420,13 @@ function overview(){
   ctx.fillStyle=robotColor(index);ctx.strokeStyle='#10221e';ctx.lineWidth=2/scale;
   ctx.beginPath();ctx.arc(bot.x,bot.z,6/scale,0,2*PI);ctx.fill();ctx.stroke();
  }
+ ctx.save();
  ctx.translate(clamp(player.x,xmin-20/scale,xmax+20/scale),clamp(player.z,zmin-20/scale,zmax+20/scale));
  ctx.rotate(-player.yaw);ctx.scale(1/scale,1/scale);ctx.fillStyle='#fff';ctx.strokeStyle='#10221e';ctx.lineWidth=3;
  ctx.beginPath();ctx.moveTo(0,-19);ctx.lineTo(13,13);ctx.lineTo(0,8);ctx.lineTo(-13,13);ctx.closePath();
  ctx.fill();ctx.stroke();ctx.restore();
+ if(spot)ctx.drawImage(dirtTarget,spot.x-24/scale,spot.z-24/scale,48/scale,48/scale);
+ ctx.restore();
 }
 
 
@@ -1464,7 +1490,7 @@ function recordAchievement(){
 function invoice(){
  if(!started||finished||modal.open||board.open||shop.open)return;
  // Keep the original weighting for sites that require the scraper.
- const soil=hasDirt()?Math.max(Number.EPSILON,clamp(1-done/area)):0;
+ const soil=firstDirt()?Math.max(Number.EPSILON,clamp(1-done/area)):0;
  let left=gums.length?.92*soil+.08*remainingGum()/gums.length:soil;
  // Loose pieces count as missed dirt. Moving them never washes the surface.
  if(debris)left+=.08*(1-left)*debris.remaining/debris.count;
@@ -2667,6 +2693,7 @@ function move(dt){
  cam.rotation.set(player.pitch,player.yaw,0,'YXZ');cam.updateMatrixWorld();
 }
 function reset(saved){
+ dirtIndex=0;
  findSpot=null;
  resetWalker();receipt=null;
  Object.assign(flight,{mode:'ground',fuel:capacity(),lift:0,manual:false});fuelUI();
@@ -2891,7 +2918,7 @@ function update(dt,time){
  for(const bot of bots)runRobot(bot,dt,time);
  debris?.animate(dt,dirtVision());
  updateDirtLabel(hit);
- repaint(time);overview();
+ repaint(time);
  waterUI();
  $('center').hidden=!focus||highlight;
  if(filling)notice='Refilling backpack…';
@@ -2910,7 +2937,7 @@ const arrival=cam.clone(false);
 let renderedCamera=cam;
 function renderJob(){
  if(!large||focus||highlight||motorOn||locked||flight.mode!=='ground'){
-  renderedCamera=cam;cam.visible=true;gpu.render(scene,cam);return;
+  renderedCamera=cam;cam.visible=true;gpu.render(scene,cam);overview();return;
  }
  // The preview uses a separate camera. The player's feet and nozzle stay put.
  const w=xmax-xmin,d=zmax-zmin,cx=(xmax+xmin)/2,cz=(zmax+zmin)/2;
@@ -2928,7 +2955,7 @@ function renderJob(){
   arrival.position.set(cx+.31*distance,Math.max(3.08,distance*.83),zmax+.484*distance);
   arrival.lookAt(cx,.04*distance,cz+.052*d);
  }
- renderedCamera=arrival;gpu.render(scene,arrival);cam.visible=true;
+ renderedCamera=arrival;gpu.render(scene,arrival);cam.visible=true;overview();
 }
 let lastView='';
 function frame(ms){
