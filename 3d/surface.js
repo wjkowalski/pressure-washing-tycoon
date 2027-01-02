@@ -17,7 +17,7 @@ const soils=[
  ['Rubber',9,'degreaser'],['Oil',12,'degreaser'],['Grease',11,'degreaser'],['Soot',6,'degreaser'],
  ['Moss',6,'mossRemover'],['Algae',5,'mossRemover'],
  ['Salt',3,'scaleRemover'],['Scale',8,'scaleRemover'],['Rust',10,'scaleRemover']
-].map(([name,effort,best])=>({name,effort,code:cleaners[best]?.code,hint:cleaners[best]?.name||'Water',color:cleaners[best]?.color||'#8cddff'}));
+].map(([name,effort,best])=>({name,effort,cleaner:best,code:cleaners[best]?.code,hint:cleaners[best]?.name||'Water',color:cleaners[best]?.color||'#8cddff'}));
 export const stainHint=mark=>soils[mark];
 export function rinseRate(mark,treated,product=0){
  const {effort,code}=soils[mark];

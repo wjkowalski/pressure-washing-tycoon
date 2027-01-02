@@ -1,9 +1,9 @@
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.11';
-import {scatterDebris} from './debris.js?v=0.1.11';
-import {floorBand} from './campaign.js?v=0.1.11';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.11';
-import {landmark} from './locations.js?v=0.1.11';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.11';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.12';
+import {scatterDebris} from './debris.js?v=0.1.12';
+import {floorBand} from './campaign.js?v=0.1.12';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.12';
+import {landmark} from './locations.js?v=0.1.12';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.12';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1843,15 +1843,25 @@ function equipmentUI(){
  selector.material.color.setHex(patterns[mode].color);
  toolLabel();waterUI();lastView='';
 }
+function selectCleaner(item,equip){
+ if(!gear[item]||blowing||finished||scraping||filling)return;
+ clearInput();
+ ledger.cleaner=item;
+ if(equip){magick=false;soaping=true;focus=true}
+ saveLedger();equipmentUI();
+ say(cleaners[item].name+' · '+foamPercent()+' left',1.4);
+}
 function changeCleaner(){
- if(blowing||finished||scraping||filling)return;
  const choices=ownedCleaners();
  if(choices.length<2)return;
- clearInput();
- ledger.cleaner=choices[(choices.indexOf(ledger.cleaner)+1)%choices.length];
- saveLedger();equipmentUI();
- say(cleaners[ledger.cleaner].name+' · '+foamPercent()+' left',1.4);
+ selectCleaner(choices[(choices.indexOf(ledger.cleaner)+1)%choices.length],false);
 }
+const recommendation=$('recommendation');
+let recommendedCleaner;
+recommendation.onclick=()=>{
+ selectCleaner(recommendedCleaner,true);
+ play.focus({preventScroll:true});
+};
 $('changeCleaner').onclick=changeCleaner;
 function toggleProduct(special){
  if(blowing||!(special?gear.magick:gear[ledger.cleaner])||scraping||finished||filling)return;
@@ -2423,7 +2433,7 @@ play.onlostpointercapture=e=>{if(e.pointerId===aimFinger)release(e)};
 document.addEventListener('pointerup',release);document.addEventListener('mouseup',release);document.addEventListener('pointercancel',release);
 document.addEventListener('keydown',e=>{
  if(!started||saves.open||reviewBoard.open||e.ctrlKey||e.metaKey||e.altKey)return;
- if(e.code==='Space'&&e.target===ratingBadge)return;
+ if(e.code==='Space'&&(e.target===ratingBadge||e.target===recommendation))return;
  if(e.code==='KeyB'&&(!modal.open||finished)){
   e.preventDefault();if(!e.repeat){if(shop.open)shop.close();else openShop()}return;
  }
@@ -2481,8 +2491,11 @@ function contact(){
   range:Math.hypot(player.x-q.point.x,player.z-q.point.z,flight.lift)};
 }
 const siteDirt=site.loose&&!site.dirt.includes(site.loose)?site.dirt+' · '+site.loose:site.dirt;
-function showDirt(name,hint,color){
- const label=$('gum'),line=$('recommendation');
+function showDirt(name,hint,color,cleaner){
+ const label=$('gum'),line=recommendation;
+ recommendedCleaner=cleaner;
+ const disabled=!gear[cleaner]||filling;
+ if(line.disabled!==disabled)line.disabled=disabled;
  if(label.textContent!==name)label.textContent=name;
  if(line.textContent!==hint){
   line.textContent=hint;
@@ -2499,11 +2512,11 @@ function updateDirtLabel(hit){
    const mark=large?sections.visibleMark(x,y):hardness[i]&&amount[i]<1?deposits[i]:null;
    if(mark!=null){
     const soil=stainHint(mark);
-    return showDirt(soil.name,'Use '+soil.hint,soil.color);
+    return showDirt(soil.name,'Use '+soil.hint,soil.color,soil.cleaner);
    }
   }
  }
- showDirt(siteDirt,'Use '+primarySoil.hint,primarySoil.color);
+ showDirt(siteDirt,'Use '+primarySoil.hint,primarySoil.color,primarySoil.cleaner);
 }
 function update(dt,time){
  move(dt);
