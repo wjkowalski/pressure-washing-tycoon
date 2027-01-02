@@ -1,4 +1,4 @@
-import {floorBand} from './campaign.js?v=0.1.24';
+import {floorBand} from './campaign.js?v=0.1.25';
 
 // Pairs of crossings delimit the washable parts of a horizontal pass.
 export function rowCuts(site,z){

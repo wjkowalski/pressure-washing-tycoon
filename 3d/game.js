@@ -1,11 +1,11 @@
-import {randomRun,lettering,rowCuts,spiralRoute,spotFinder} from './robot.js?v=0.1.24';
-import {openScores} from './leaderboard.js?v=0.1.24';
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.24';
-import {scatterDebris} from './debris.js?v=0.1.24';
-import {floorBand} from './campaign.js?v=0.1.24';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.24';
-import {landmark} from './locations.js?v=0.1.24';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.24';
+import {randomRun,lettering,rowCuts,spiralRoute,spotFinder} from './robot.js?v=0.1.25';
+import {openScores} from './leaderboard.js?v=0.1.25';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.25';
+import {scatterDebris} from './debris.js?v=0.1.25';
+import {floorBand} from './campaign.js?v=0.1.25';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.25';
+import {landmark} from './locations.js?v=0.1.25';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.25';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1868,7 +1868,8 @@ function buy(item,upgrade=false){
  ledger.cash-=price;
  if(cleaners[item]){
   if(!before||upgrade)gear[item]++;
-  ledger[cleaners[item].stock]=foamCapacity(item);ledger.cleaner=item;
+  if(!upgrade)ledger[cleaners[item].stock]=foamCapacity(item);
+  ledger.cleaner=item;
  }else if(item==='magick'){
   gear.magick=1;ledger.magickLeft=magickSeconds;
  }else if(item==='robot'){
@@ -1897,7 +1898,7 @@ function buy(item,upgrade=false){
   item==='robotScraper'?name+' now scrapes up chewing gum automatically.':
   item==='blower'?'Leaf Blower ready · G to equip. Hitting a pedestrian costs 0.25 prestige.':
   item==='magick'?'Stain-Away ready · M to select or switch back to water.':
-  cleaners[item]?cleaners[item].name+' · '+bottleLabel(foamCapacity(item))+' full. F for foam or water. C to change cleaner.':
+  cleaners[item]?cleaners[item].name+' · '+foamVolume(item)+' · F for foam or water. C to change cleaner.':
   item==='nozzle'?'Nozzle fitted. Press N to change the spray.':
   gear.sprayer===2?'Sprayer upgraded. Press L to lock the spray.':'Power sprayer fitted.');
 }
