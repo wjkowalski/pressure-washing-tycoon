@@ -470,14 +470,14 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="dirtPanel"><b id="gum"></b><button id="recommendation" type="button" disabled></button></span></div>
-<div id="version">Version 0.1.21</div>
+<div id="version">Version 0.1.22</div>
 </main>
 <dialog id="robotPanel" aria-labelledby="robotTitle">
  <div class="line"><small id="robotLevelName"></small><button id="closeRobot" autofocus>Close</button></div>
  <div class="line robotTitle"><h2 id="robotTitle">Washing robot</h2><select id="robotPicker" class="robotChoice" aria-label="Choose robot to program"></select></div>
  <div class="line"><span id="robotStats"></span><button id="upgradeRobot">Upgrades</button></div>
  <div class="line"><b id="robotState"></b><button id="pauseRobot">Pause</button></div>
- <p class="robotTip">Stubborn stains need two passes. Spray foam first for a single pass.</p>
+ <p id="robotTip" class="robotTip"></p>
  <form id="robotForm">
   <fieldset>
    <label><input type="radio" name="program" value="rows"><span><b>Neat rows</b>Wash in parallel passes around obstacles.</span></label>
@@ -538,6 +538,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
  <article hidden><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 24a13 13 0 1 1 22 0H5ZM6 17h2M9 10l2 2M16 7v3M24 17h2M17 18l6-8"/><circle cx="16" cy="20" r="2"/></svg></div><div><h3>Robot speed <span id="robotSpeedLevel"></span></h3><p id="robotSpeedInfo"></p></div><button id="robotSpeed" data-part="robotSpeed" disabled></button></article>
  <article hidden><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="10" rx="12" ry="5"/><path d="M4 10v4c0 7 24 7 24 0v-4M4 25h24M8 21l-4 4 4 4M24 21l4 4-4 4"/></svg></div><div><h3>Robot size <span id="robotSizeLevel"></span></h3><p id="robotSizeInfo"></p></div><button id="robotSize" data-part="robotSize" disabled></button></article>
  <article hidden><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="3"/><path d="M16 2v7m0 14v7M2 16h7m14 0h7"/></svg></div><div><h3>Spot Clean <span id="robotSpotLevel"></span></h3><p>Find and wash remaining dirt. Use the scraper for gum.</p></div><button id="robotSpot" data-part="robotSpot" disabled></button></article>
+ <article hidden><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7 10h12v16a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2ZM10 10V5h6v5M8 5h11l3 2M7 19q3-3 6 0t6 0"/><circle cx="26" cy="10" r="2"/><circle cx="24" cy="17" r="2.5"/><circle cx="29" cy="21" r="1"/></svg></div><div><h3>Foam dispenser <span id="robotFoamLevel"></span></h3><p>Sprays stubborn stains before washing. Uses its own foam supply.</p></div><button id="robotFoam" data-part="robotFoam" disabled></button></article>
  <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="M4 21V9l4-6 4 6v12zm16 0V9l4-6 4 6v12ZM8 24v5m16-5v5M12 10h8v9h-8Z"/></svg></div><div><h3>Jet pack <span id="packLevel"></span></h3><p id="packInfo"></p></div><button id="pack" data-part="pack"></button></article>
  <article id="specsAd">
   <svg viewBox="0 0 112 88" aria-hidden="true">
@@ -599,6 +600,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=0.1.21"></script>
+<script type="module" src="./game.js?v=0.1.22"></script>
 </body>
 </html>

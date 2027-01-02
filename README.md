@@ -6,9 +6,11 @@
 
 In the 3D game, buy the adjustable nozzle and press **N** or select the nozzle on screen to cycle through Round, Focused jet, Wide fan, Mister and Pinpoint. Mister spreads a fine spray over a wide area. Pinpoint concentrates pressure in the joints between bricks and stays narrow as you upgrade.
 
-Buy washing robots for $10,000 each in the store (**B**). On ground jobs, click a robot or press **P** and choose its number to program, pause or resume it. Other robots keep their own instructions. **Neat rows** follows parallel passes. **Outside in** follows the outer edge first, then spirals inward around obstacles. **Inside Out** starts at the nearest washable spot to the middle and spirals out to the edges. **Random** changes direction as it goes. **Write words** washes a short message into a patch of grime and stops. Use letters, numbers and spaces. Longer messages need more space. Robots need two passes on stubborn stains unless you spray foam on them first.
+Buy washing robots for $10,000 each in the store (**B**). On ground jobs, click a robot or press **P** and choose its number to program, pause or resume it. Other robots keep their own instructions. **Neat rows** follows parallel passes. **Outside in** follows the outer edge first, then spirals inward around obstacles. **Inside Out** starts at the nearest washable spot to the middle and spirals out to the edges. **Random** changes direction as it goes. **Write words** washes a short message into a patch of grime and stops. Use letters, numbers and spaces. Longer messages need more space. Robots need two passes on stubborn stains unless the stains have been foamed first.
 
 Choose a robot under **Upgrades for** in the store or open **Upgrades** from its controls. **Spot Clean** costs $10,000 per robot. Select it in the robot panel to seek out remaining dirt, revisit stubborn stains and stop when the ground is clean. Gum still needs the scraper.
+
+The **Foam dispenser** costs $10,000 per robot. It automatically sprays foam on untreated stubborn stains ahead of the brush in every program. The robot can then remove them in one pass using its own foam supply.
 
 Each robot has its own **Robot speed** and **Robot size** upgrades. Speed starts at 0.25 metres per second and increases to 0.95 and then 1.45. Size increases the cleaning width from 48 to 70 and then 94 centimetres. Each has two upgrades costing $10,000 and $20,000. **R** still refills the tank or connects the hose.
 
