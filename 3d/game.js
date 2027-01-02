@@ -1,11 +1,11 @@
-import {randomRun,lettering} from './robot.js?v=0.1.18';
-import {openScores} from './leaderboard.js?v=0.1.18';
-import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.18';
-import {scatterDebris} from './debris.js?v=0.1.18';
-import {floorBand} from './campaign.js?v=0.1.18';
-import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.18';
-import {landmark} from './locations.js?v=0.1.18';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.18';
+import {randomRun,lettering,rowCuts,outsideIn} from './robot.js?v=0.1.19';
+import {openScores} from './leaderboard.js?v=0.1.19';
+import {customerReview,starText,openReviews,averageRating} from './reviews.js?v=0.1.19';
+import {scatterDebris} from './debris.js?v=0.1.19';
+import {floorBand} from './campaign.js?v=0.1.19';
+import {terrain,pose,cleaners,foamColors,stainHint,rinseRate,foamAt,drawDirt,brickSize} from './surface.js?v=0.1.19';
+import {landmark} from './locations.js?v=0.1.19';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.19';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -1852,7 +1852,7 @@ function buy(item){
  }else if(robotUpgrade(item)&&bots[target]){
   const bot=bots[target];
   if(item==='robotSpeed')bot.speed=robotSpeeds[itemLevel(item)];
-  else setupRobot(target,bot.program==='rows'?{paused:bot.paused}:robotSave(bot));
+  else setupRobot(target,bot.program==='rows'||bot.program==='outside'?{program:bot.program,paused:bot.paused}:robotSave(bot));
  }
  flight.fuel+=capacity()-oldCapacity;fuelUI();equipmentUI();updateAvailability();
  const name='Robot '+(selectedRobot+1);
@@ -2017,15 +2017,7 @@ function robotRoute(radius,index){
  const startZ=zmax-(zmax-zmin)*fraction;
  let prior=[],start;
  for(let i=0;i<rows;i++){
-  const z=zmax-step*(i+.5),cuts=[];
-  for(const band of site.bands)for(const loop of [band.outer,...band.holes]){
-   let [a,b]=loop[loop.length-1];
-   for(const [x,y] of loop){
-    if((b>z)!==(y>z))cuts.push(a+(x-a)*(z-b)/(y-b));
-    a=x;b=y;
-   }
-  }
-  cuts.sort((a,b)=>a-b);
+  const z=zmax-step*(i+.5),cuts=rowCuts(site,z);
   const line=[];
   for(let k=0;k<cuts.length;k+=2){
    const left=cuts[k],right=cuts[k+1],last=line.at(-1);
@@ -2111,7 +2103,7 @@ function buildRobot(index){
 }
 const robotPanel=$('robotPanel'),program=$('robotForm').elements.program;
 const robotText=$('robotText');
-const programNames={rows:'Neat rows',random:'Random',words:'Write words'};
+const programNames={rows:'Neat rows',outside:'Outside in',random:'Random',words:'Write words'};
 function robotUI(){
  const button=$('toggleRobot');
  button.hidden=!ledger.robots.length;
@@ -2126,7 +2118,7 @@ function robotUI(){
 function setupRobot(index,saved){
  const {robotSize,robotSpeed}=ledger.robots[index];
  const radius=robotWidths[robotSize]/200,speed=robotSpeeds[robotSpeed];
- const route=saved?.route||robotRoute(radius,index);
+ const route=saved?.route||(saved?.program==='outside'?outsideIn(site,radius,index):robotRoute(radius,index));
  const model=bots[index]?.model||buildRobot(index);
  const bot={...route[0],route,radius,speed,index:1,paused:false,yaw:0,program:'rows',...saved,model};
  bots[index]=bot;
@@ -2139,10 +2131,10 @@ function setupRobot(index,saved){
 }
 function robotSave(bot){
  const {x,z,index,paused,yaw,program,text,pen,route,lastWash}=bot;
- // Rows are deterministic. Preserve random destinations and the original
+ // Rows and outside-in passes are deterministic. Preserve random destinations and the original
  // lettering path, since the partly washed ground has changed.
  const saved={x,z,index,paused,yaw,program,lastWash};
- if(program!=='rows')Object.assign(saved,{route,text,pen});
+ if(program==='random'||program==='words')Object.assign(saved,{route,text,pen});
  return saved;
 }
 function robotFields(){
@@ -2211,7 +2203,7 @@ $('robotForm').onsubmit=e=>{
   setupRobot(selectedRobot,{...path,program:'words',text});
  }else if(program.value==='random'){
   setupRobot(selectedRobot,{program:'random',route:randomRun(site,bot)});
- }else setupRobot(selectedRobot);
+ }else setupRobot(selectedRobot,{program:program.value});
  robotUI();robotPanel.close();
 };
 function robotClicked(e){

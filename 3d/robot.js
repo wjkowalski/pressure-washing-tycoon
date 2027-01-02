@@ -1,4 +1,83 @@
-import {floorBand} from './campaign.js?v=0.1.18';
+import {floorBand} from './campaign.js?v=0.1.19';
+
+// Pairs of crossings delimit the washable parts of a horizontal pass.
+export function rowCuts(site,z){
+ const cuts=[];
+ for(const band of site.bands)for(const loop of [band.outer,...band.holes]){
+  let [a,b]=loop[loop.length-1];
+  for(const [x,y] of loop){
+   if((b>z)!==(y>z))cuts.push(a+(x-a)*(z-b)/(y-b));
+   a=x;b=y;
+  }
+ }
+ return cuts.sort((a,b)=>a-b);
+}
+
+export function outsideIn(site,radius,index){
+ const [left,right,top,bottom]=site.bounds;
+ const cols=Math.ceil((right-left)/radius),rows=Math.ceil((bottom-top)/radius);
+ const dx=(right-left)/cols,dz=(bottom-top)/rows,stride=cols+2;
+ // A one-cell border keeps all four neighbours in bounds. 0 is outside,
+ // 1 is unvisited paving and 2 is a pass already made.
+ const grid=new Uint8Array(stride*(rows+2));
+ const column=x=>Math.ceil((x-left)/dx-.5)+1;
+ let remaining=0;
+ for(let j=1;j<=rows;j++){
+  const cuts=rowCuts(site,top+(j-.5)*dz);
+  for(let i=0;i<cuts.length;i+=2){
+   const a=column(cuts[i]),b=column(cuts[i+1]);
+   grid.fill(1,j*stride+a,j*stride+b);
+   remaining+=b-a;
+  }
+ }
+ if(!remaining)return [];
+ const dirs=[1,stride,-1,-stride];
+ let at=index%2?grid.indexOf(1):grid.lastIndexOf(1);
+ let heading=index%2?0:2;
+ if(index%4>=2){
+  while(grid[at+dirs[heading]])at+=dirs[heading];
+  heading=(heading+1)%4;
+ }
+ // Keep only bends, even on the largest jobs.
+ const path=[at];
+ let previous=0;
+ function move(next){
+  const delta=next-at;
+  if(previous===delta)path[path.length-1]=next;
+  else path.push(next);
+  previous=delta;at=next;
+ }
+ while(--remaining>0){
+  grid[at]=2;
+  // Keep the outer edge on the left. Each finished lap becomes the
+  // boundary of the next, smaller one.
+  let turn=(heading+3)%4;
+  if(grid[at+dirs[turn]]!==1)turn=heading;
+  if(grid[at+dirs[turn]]!==1)turn=(heading+1)%4;
+  if(grid[at+dirs[turn]]===1){
+   heading=turn;move(at+dirs[turn]);continue;
+  }
+  // Islands can split a lap. Retrace the shortest paved connection to
+  // unvisited ground, storing the way back in the grid during the search.
+  const queue=[at],back=[];
+  grid[at]=3;
+  let next;
+  for(let i=0;i<queue.length&&!next;i++)for(let d=0;d<4;d++){
+   const cell=queue[i]+dirs[d];
+   if(grid[cell]===1){
+    next=cell;heading=d;
+    for(let p=queue[i];p!==at;p-=dirs[grid[p]-3])back.push(p);
+    break;
+   }
+   if(grid[cell]===2){grid[cell]=3+d;queue.push(cell)}
+  }
+  for(const cell of queue)grid[cell]=2;
+  if(!next)break;
+  for(const p of back.reverse())move(p);
+  move(next);
+ }
+ return path.map(p=>({x:left+(p%stride-.5)*dx,z:top+(Math.floor(p/stride)-.5)*dz}));
+}
 
 // Sample along the run, not just at its end, so a turn cannot cut across a bed.
 export function randomRun(site,bot){

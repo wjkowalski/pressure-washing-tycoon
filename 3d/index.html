@@ -467,7 +467,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="dirtPanel"><b id="gum"></b><button id="recommendation" type="button" disabled></button></span></div>
-<div id="version">Version 0.1.18</div>
+<div id="version">Version 0.1.19</div>
 </main>
 <dialog id="robotPanel" aria-labelledby="robotTitle">
  <div class="line"><small id="robotLevelName"></small><button id="closeRobot" autofocus>Close</button></div>
@@ -478,6 +478,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
  <form id="robotForm">
   <fieldset>
    <label><input type="radio" name="program" value="rows"><span><b>Neat rows</b>Wash in parallel passes around obstacles.</span></label>
+   <label><input type="radio" name="program" value="outside"><span><b>Outside in</b>Follow the outer edge, then spiral inward.</span></label>
    <label><input type="radio" name="program" value="random"><span><b>Random</b>Turn in different directions until paused.</span></label>
    <label><input type="radio" name="program" value="words"><span><b>Write words</b>Trace letters in the grime, then stop.</span></label>
   </fieldset>
@@ -591,6 +592,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=0.1.18"></script>
+<script type="module" src="./game.js?v=0.1.19"></script>
 </body>
 </html>
