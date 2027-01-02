@@ -1,7 +1,8 @@
-import {floorBand} from './campaign.js?v=0.1.0';
-import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.0';
-import {landmark} from './locations.js?v=0.1.0';
-import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.0';
+import {scatterDebris} from './debris.js?v=0.1.1';
+import {floorBand} from './campaign.js?v=0.1.1';
+import {terrain,pose,cleaners,stainHint,rinseRate,foamAt,drawDirt} from './surface.js?v=0.1.1';
+import {landmark} from './locations.js?v=0.1.1';
+import {jobs,cedar,lakeside,stall,drive,alley} from './contracts.js?v=0.1.1';
 const site=jobs[Number(new URLSearchParams(location.search).get('job'))-1]||jobs[0];
 const id=site.id;
 const [xmin,xmax,zmin,zmax]=site.bounds;
@@ -600,7 +601,7 @@ function buildLocation(){
 
 // One plan in world metres drives the mesh, previews, cleaning and remaining dirt.
 const ppm=large?(site.area<500?64:32):id===1?240:id<5?160:112;
-let sections;
+let sections,debris;
 const width=Math.round((xmax-xmin)*ppm),height=Math.round((zmax-zmin)*ppm),count=large?0:width*height;
 let area=0;
 const pavement=large?null:canvas(width,height),paint=pavement?.createImageData(width,height);
@@ -720,6 +721,7 @@ function stainMap(){
  }
  slab.receiveShadow=true;scene.add(slab);
  hits.unshift(slab);
+ debris=scatterDebris(site,scene);
  for(const [x,z] of gumSpots){
   const piece=new T.Mesh(new T.SphereGeometry(1,18,9),new T.MeshStandardMaterial({color:0xbb6c65,roughness:.65}));
   piece.scale.set(.058,.012,.043);piece.rotation.y=fixed()*PI;
@@ -780,6 +782,10 @@ function wash(hit,dt,now,brush=0){
  const dx=((end-u)*c-(bot-o)*s)/rx,dz=((end-u)*s+(bot-o)*c)/rz;
  const len2=dx*dx+dz*dz,frames=Math.max(1,Math.sqrt(len2));
  const reach=fullReach(),force=brush?16.5:streamPower()*20.7;
+ if(debris?.remaining&&!foamPass){
+  const range=brush?0:Math.hypot(hit.x-player.x,hit.z-player.z,flight.lift);
+  if(range<=1.5||instant)debris.rinse(hit,brush?hit:player,dt,rx/ppm,rz/ppm,c,s,brush?1:streamPower(),instant);
+ }
  const left=Math.max(0,Math.floor(Math.min(u,end)-radius)),top=Math.max(0,Math.floor(Math.min(o,bot)-radius));
  const right=Math.min(width,Math.ceil(Math.max(u,end)+radius)),bottom=Math.min(height,Math.ceil(Math.max(o,bot)+radius));
  const bx=(player.x-xmin)*ppm,bz=(player.z-zmin)*ppm;
@@ -839,8 +845,8 @@ function updateJob(){
 
 
 // Build the pressure gun in camera space, with the muzzle aligned to the actual hit.
-const hand=new T.Group(),gun=new T.Group(),scraper=new T.Group();
-cam.add(hand);hand.add(gun,scraper);scene.add(cam);
+const hand=new T.Group(),gun=new T.Group(),scraper=new T.Group(),blower=new T.Group();
+cam.add(hand);hand.add(gun,scraper,blower);scene.add(cam);
 function fitted(parent,geometry,c,x,y,z){
  const obj=new T.Mesh(geometry,mat(c));parent.add(obj);obj.position.set(x,y,z);return obj;
 }
@@ -874,6 +880,20 @@ function buildTools(){
  fitted(foamCannon,new T.CylinderGeometry(.031,.049,.033,18),0xe3ffed,0,-.078,-.426);
  fitted(foamCannon,new T.CylinderGeometry(.049,.047,.108,18),mint,0,-.148,-.426);
  for(const y of [-.101,-.191])fitted(foamCannon,new T.CylinderGeometry(.05,.05,.009,18),0xeafff6,0,y,-.426);
+ // Short ribbed housing and a broad, flat air outlet.
+ const orange=0xe87916;
+ fitted(blower,new T.BoxGeometry(.136,.112,.17),orange,0,-.005,-.055);
+ fitted(blower,new T.BoxGeometry(.03,.026,.14),rubber,0,.073,-.045);
+ for(const z of [-.106,.014])fitted(blower,new T.BoxGeometry(.03,.055,.025),orange,0,.052,z);
+ for(const side of [-1,1]){
+  fitted(blower,new T.CylinderGeometry(.063,.063,.018,24),rubber,.068*side,0,-.058).rotation.z=PI/2;
+  for(let i=-2;i<=2;i++)fitted(blower,new T.BoxGeometry(.006,.005,.087),0x566064,.079*side,.016*i,-.058);
+ }
+ const chute=fitted(blower,new T.CylinderGeometry(.035,.057,.32,24),0x303638,0,0,-.30);
+ chute.rotation.x=-PI/2;
+ for(let i=0;i<4;i++)fitted(blower,new T.CylinderGeometry(.058,.058,.009,24),rubber,0,0,-.153-i*.016).rotation.x=-PI/2;
+ fitted(blower,new T.BoxGeometry(.109,.049,.082),rubber,0,0,-.48);
+ fitted(blower,new T.BoxGeometry(.114,.055,.014),orange,0,0,-.516);
  fitted(scraper,new T.BoxGeometry(.068,.034,.235),0x282a28,0,0,-.07);
  fitted(scraper,new T.BoxGeometry(.075,.036,.035),amber,0,0,-.173);
  fitted(scraper,new T.BoxGeometry(.172,.012,.126),iron,0,0,-.243);
@@ -920,11 +940,15 @@ const frothJet=new T.Points(frothGeo,new T.ShaderMaterial({
 }));
 frothJet.frustumCulled=false;frothJet.visible=false;scene.add(frothJet);
 function toolPose(distance,spray,time){
- gun.visible=!scraping;scraper.visible=scraping;
+ gun.visible=!scraping&&!blowing;scraper.visible=scraping;blower.visible=blowing;
  const aspect=clamp(cam.aspect,.65,1.35)/cam.zoom;
  hand.scale.setScalar(1/Math.sqrt(cam.zoom));
  hand.position.set(.155*aspect+(spray?.0012*Math.sin(time*52):0),-.141/cam.zoom,-.235);
  hand.quaternion.setFromUnitVectors(v(0,0,-1),v(0,0,-Math.max(.9,distance)).sub(hand.position).normalize());
+ if(blowing){
+  hand.position.x*=1.14;hand.position.y-=.025;
+  hand.rotation.z=-.23;
+ }
  if(scraping){
   hand.position.set(.124/cam.zoom,-.12/cam.zoom,-.28);
   hand.rotation.set(.15,.27,.32);
@@ -1039,7 +1063,7 @@ addEventListener('pagehide',()=>{
 });
 
 // Filtered airflow, surface splash and a low electric motor.
-let ac,master,air,impact,pump,filter,fizz,enabled=true,lastAudio=0,voice='';
+let ac,master,air,impact,pump,filter,fizz,fan,fanTone,enabled=true,lastAudio=0,voice='';
 function soundInit(){
  if(!enabled)return;
  try{
@@ -1055,6 +1079,9 @@ function soundInit(){
    a.type=type;a.frequency.value=f;a.Q.value=q;s.connect(a);a.connect(target);s.start();return a;
   }
   filter=hiss('lowpass',2900,.32,air);
+  fan=channel();
+  fanTone=hiss('bandpass',340,3.1,fan);
+  hiss('lowpass',830,.6,fan);
   hiss('bandpass',620,.8,impact);hiss('bandpass',4700,.65,air);
   // A separate, soft foam-cannon sound. Filtered air breaks into uneven
   // bursts with tiny rising pops as bubbles burst. No per-frame audio nodes.
@@ -1088,13 +1115,15 @@ function soundInit(){
 function level(a,n,t){a.gain.setTargetAtTime(n,ac.currentTime,t)}
 function sound(on,dirt,speed){
  if(!ac||!master)return;
- const next=on?(soaping?'foam':'water'):'';
+ const next=on?(blowing?'fan':soaping?'foam':'water'):'';
  if(next===voice&&on&&ac.currentTime-lastAudio<.045)return;
  voice=next;lastAudio=ac.currentTime;
  const water=voice==='water',bubbling=voice==='foam';
+ level(fan,voice==='fan'?.67:0,voice==='fan'?.11:.15);
+ fanTone.frequency.setTargetAtTime(voice==='fan'?1180:340,ac.currentTime,.18);
  level(air,water ? .34:0,water ? .025:.04);
  level(impact,water ? .43+.28*dirt+.13*rand():0,.04);
- level(pump,water ? .09:bubbling ? .035:0,on ? .07:.1);
+ level(pump,water ? .09:bubbling ? .035:voice==='fan'?.17:0,on ? .07:.1);
  level(fizz,bubbling ? 1.27:0,bubbling ? .025:.054);
  if(water)filter.frequency.setTargetAtTime(2700+500*dirt+speed*.31+rand()*270,ac.currentTime,.08);
 }
@@ -1146,7 +1175,7 @@ function setupBoard(){
    a.onclick=e=>{e.preventDefault();if(eligible(j))closeBoard()};
   }
   const copy=document.createElement('div');
-  for(const [tag,value] of [['b',padded(j.id)+' · '+j.name],['span',j.surface],['em',j.area.toLocaleString('en-US')+' m²  ·  '+money(quoteFor(j))+'  ·  +'+j.points+' prestige']]){
+  for(const [tag,value] of [['b',padded(j.id)+' · '+j.name],['span',j.surface+(j.loose?' · '+j.loose:'')],['em',j.area.toLocaleString('en-US')+' m²  ·  '+money(quoteFor(j))+'  ·  +'+j.points+' prestige']]){
    const line=document.createElement(tag);line.textContent=value;copy.append(line);
   }
   copy.append(document.createElement('strong'));
@@ -1168,7 +1197,7 @@ function openBoard(){
  readLedger();updateAvailability();
  clearInput();if(document.pointerLockElement===play)document.exitPointerLock();
  if(modal.open)modal.close();
- $('warning').textContent=!finished&&(done>0||remainingGum()<gums.length)?'Switching jobs clears your progress on this job.':'Gold shows the area to wash. Missed dirt costs prestige and can cost you the entire payment.';
+ $('warning').textContent=!finished&&(done>0||remainingGum()<gums.length||(debris&&debris.remaining<debris.count))?'Switching jobs clears your progress on this job.':'Gold shows the area to wash. Missed dirt costs prestige and can cost you the entire payment.';
  board.showModal();
  $('offers').querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
 }
@@ -1195,6 +1224,7 @@ function overview(){
    ctx.fillRect(xmin+x/ppm,zmin+y/ppm,dot,dot);x+=Math.max(0,Math.floor(dot*ppm*.64)-1);
   }
  }
+ debris?.map(ctx,scale);
  ctx.fillStyle='#ffda60';
  for(const g of gums)if(g.visible){
   ctx.beginPath();ctx.arc(g.position.x,g.position.z,7/scale,0,2*PI);ctx.fill();
@@ -1238,10 +1268,16 @@ function invoice(){
  if(!started||finished||modal.open||board.open||shop.open)return;
  // Keep the original weighting for sites that require the scraper.
  const soil=clamp(1-done/area);
- const left=gums.length?.92*soil+.08*remainingGum()/gums.length:soil;
+ let left=gums.length?.92*soil+.08*remainingGum()/gums.length:soil;
+ // Loose pieces count as missed dirt. Moving them never washes the surface.
+ if(debris)left+=.08*(1-left)*debris.remaining/debris.count;
  finished=true;
  receipt=assess(left);
  readLedger();
+ if(noisePaid()){
+  receipt.blowerUsed=true;
+  ledger.blowerJobs=ledger.blowerJobs.filter(n=>n!==id);
+ }
  if(receipt.paid&&!ledger.completed.includes(site.id))ledger.completed.push(site.id);
  ledger.cash+=receipt.paid;ledger.prestige+=receipt.change;
  saveLedger();showDialog(true);
@@ -1250,6 +1286,7 @@ function showReceipt(){
  const {charge,paid,change}=receipt;
  modal.querySelector('h2').textContent=paid===0?'Payment declined':paid===charge?'Paid in full':'Partial payment';
  modal.querySelector('p').textContent='Invoice sent to '+site.client+'. '+(paid===0?'Too much dirt was left behind.':paid<charge?'The client deducted for missed dirt.':change<site.points*100?'Missed dirt reduced your prestige.':'');
+ if(receipt.blowerUsed)modal.querySelector('p').textContent+=' Blower noise already cost 0.25 prestige.';
  $('charge').textContent=money(charge);$('paid').textContent=money(paid);
  $('change').textContent=(change>0?'+':'')+points(change);
  $('change').style.color=change<0?'#ff9b86':'';
@@ -1277,7 +1314,7 @@ function slot(action,name,data){
  });
 }
 function snapshot(){
- return {id,ledger,player,flight,mode,connected,tank,filling,soaping,magick,scraping,down,previousLook,
+ return {id,ledger,player,flight,mode,connected,tank,filling,soaping,magick,scraping,blowing,loose:debris?.snapshot(),down,previousLook,
   zoom:cam.zoom,receipt,done,robot:robotSave(),gum:gums.map(p=>p.visible),amount,foam,treatment,tiles:sections?.snapshot()};
 }
 async function listSaves(current){
@@ -1347,7 +1384,10 @@ function restoreGame(game){
  sections?.restore(game.tiles);
  gums.forEach((g,i)=>g.visible=game.gum[i]);
  if(game.down){player.pitch=previousLook;view()}
+ // Older snapshots did not have loose pieces. Never add work to them.
+ if(debris)debris.reset(game.loose??Array(debris.count).fill(true));
  if(game.scraping)swapTool();
+ else if(game.blowing&&gear.blower&&debris)toggleBlower();
  focus=true;workChanged=true;
  if(game.robot)setupRobot(game.robot);
  saveLedger();fuelUI();equipmentUI();
@@ -1375,7 +1415,7 @@ for(const [item,{name,color}] of Object.entries(cleaners)){
 const costs={
  sprayer:[75,175,650,1800,5400,15700,43000,112000,280000],
  nozzle:[75,210,710,2000,6100,16200,46000,116000,289000],
- hose:[75],detergent:[75],degreaser:[125],mossRemover:[125],scaleRemover:[125],magick:[1000],robot:[10000,20000,40000],pack:[18000,39000,85000],specs:[499999.95]
+ hose:[75],blower:[250],detergent:[75],degreaser:[125],mossRemover:[125],scaleRemover:[125],magick:[1000],robot:[10000,20000,40000],pack:[18000,39000,85000],specs:[499999.95]
 };
 const patterns=[
  {name:'Round',width:1,depth:1,force:1,color:0xffb837},
@@ -1409,6 +1449,8 @@ function loadGear(){
  ledger.completed=[...new Set((Array.isArray(ledger.completed)?ledger.completed:[]).filter(i=>Number.isInteger(i)&&jobs[i-1]))];
  if(!gear.nozzle)mode=0;
  if(!gear.hose)connected=false;
+ if(!gear.blower)blowing=false;
+ if(!Array.isArray(ledger.blowerJobs))ledger.blowerJobs=[];
  // Keep the original foamLeft and refills fields for existing Eco owners.
  for(const [item,{stock,refills}] of Object.entries(cleaners)){
   ledger[stock]=gear[item]?clamp(ledger[stock]??bottle,0,bottle):0;
@@ -1496,6 +1538,7 @@ function buy(item){
  if(item==='robot'&&stored)setupRobot();
  flight.fuel+=capacity()-oldCapacity;fuelUI();equipmentUI();updateAvailability();
  displayShop(item==='specs'?'Specs on · Dirt glows pink and gum glows gold. Hold H for the map.':item==='robot'?(high?'Robot ready for your next ground job.':'Robot ready · P to pause or resume. You handle gum and detergent.'):item==='pack'?'Jet pack fitted. Press F to fly.':item==='hose'?'Hose purchased. Press R at the job to connect.':
+  item==='blower'?'Leaf Blower ready · G on jobs with leaves or light trash. Noise costs 0.25 prestige per job.':
   item==='magick'?'Stain-Away ready · M to select or switch back to water.':
   cleaners[item]?cleaners[item].name+' selected · T for foam or water. C to change cleaner.':
   item==='nozzle'?'Nozzle fitted. Press N to change the spray.':
@@ -1513,10 +1556,10 @@ const outOfProduct=()=>soaping&&!foamStock()||magick&&!ledger.magickLeft;
 function waterUI(){
  $('water').style.transform='scaleX('+(connected?1:tank/12)+')';
  $('remaining').textContent=connected?'∞':Math.ceil(tank/12*100)+'%';
- $('refill').disabled=connected||filling||(!gear.hose&&tank>=12);
+ $('refill').disabled=blowing||connected||filling||(!gear.hose&&tank>=12);
  $('refill').firstElementChild.textContent=connected?'Connected':gear.hose?'Connect hose':'Refill tank';
  $('kind').textContent=connected?'Hose':filling?'Refilling':'Backpack';
- $('lock').disabled=filling||scraping||(!connected&&!tank)||outOfProduct();
+ $('lock').disabled=filling||scraping||blowing||(!connected&&!tank)||outOfProduct();
  $('magickGauge').hidden=!gear.magick;
  if(gear.magick){
   $('magickRemaining').textContent=magickTime();
@@ -1540,43 +1583,50 @@ function setLock(value){
 function toolLabel(){
  const name=patterns[mode].name;
  if(touchControls){
-  const label=locked?'Stop':scraping?'Scrape':magick?'Magick':soaping?'Foam':'Spray';
+  const label=locked?'Stop':blowing?'Blow':scraping?'Scrape':magick?'Magick':soaping?'Foam':'Spray';
   trigger.dataset.mode=label;
   trigger.querySelector('span').textContent=label;
   trigger.setAttribute('aria-label',locked?'Stop locked spray':magick?'Hold to spray Stain-Away':'Hold to '+label.toLowerCase());
  }
- const fluid=(gear[ledger.cleaner]||gear.magick)&&!scraping?(magick?'MAGICK':soaping?'FOAM':'WATER'):'';
+ const fluid=blowing?'AIR':(gear[ledger.cleaner]||gear.magick)&&!scraping?(magick?'MAGICK':soaping?'FOAM':'WATER'):'';
  $('tool').dataset.fluid=fluid;
  const badge=soaping?cleaners[ledger.cleaner].name:fluid;
- $('tool').textContent=scraping?'Hand scraper':(badge?badge+'  ·  ':'')+(mode?name:'Round nozzle')+(locked?' · Locked':'');
+ $('tool').textContent=blowing?'Leaf Blower':scraping?'Hand scraper':(badge?badge+'  ·  ':'')+(mode?name:'Round nozzle')+(locked?' · Locked':'');
 }
 function equipmentUI(){
  robotUI();
  $('inspect').firstElementChild.textContent=gear.specs?'Dirt map':'Find dirt';
+ const switcher=$('blowerSwitch');
+ switcher.hidden=!gear.blower||!debris;
+ switcher.setAttribute('aria-pressed',String(blowing));
+ switcher.classList.toggle('on',blowing);
+ switcher.firstElementChild.textContent=blowing?'Washer':'Leaf Blower';
+ $('swap').classList.toggle('on',scraping);
+ $('swap').firstElementChild.textContent=scraping?'Washer':'Scraper';
  const toggle=$('soap'),selected=cleaners[ledger.cleaner];
  $('foamName').textContent=selected.name;
- $('changeCleaner').hidden=ownedCleaners().length<2;
+ $('changeCleaner').hidden=blowing||ownedCleaners().length<2;
  $('changeCleaner').disabled=scraping;
  document.documentElement.style.setProperty('--foam',selected.color);
- toggle.hidden=!gear[ledger.cleaner];
+ toggle.hidden=blowing||!gear[ledger.cleaner];
  toggle.disabled=scraping;
  toggle.classList.toggle('on',soaping);
  toggle.setAttribute('aria-pressed',String(soaping));
  toggle.firstElementChild.textContent=soaping?'Use water':'Use foam';
  const special=$('magickSwitch');
- special.hidden=!gear.magick;
+ special.hidden=blowing||!gear.magick;
  special.disabled=scraping;
  special.classList.toggle('on',magick);
  special.setAttribute('aria-pressed',String(magick));
  special.firstElementChild.textContent=magick?'Use water':'Stain-Away';
- $('action').textContent=scraping?'Scrape':magick?'Magick':soaping?'Apply foam':gear[ledger.cleaner]?'Rinse':'Spray';
+ $('action').textContent=blowing?'Blow':scraping?'Scrape':magick?'Magick':soaping?'Apply foam':gear[ledger.cleaner]?'Rinse':'Spray';
  stream.material.color.setHex(magick?0xd755ff:0xbce9ff);
  foamCannon.visible=soaping;
  $('gum').textContent=site.dirt;
- $('nozzleMode').hidden=!gear.nozzle;
+ $('nozzleMode').hidden=blowing||!gear.nozzle;
  $('nozzleMode').firstElementChild.textContent=patterns[mode].name;
  $('nozzleMode').disabled=scraping;
- $('lock').hidden=gear.sprayer<2;
+ $('lock').hidden=blowing||gear.sprayer<2;
  pressureSleeve.visible=!!gear.sprayer;
  selector.visible=!!gear.nozzle;
  const bore=1+.13*gear.nozzle;
@@ -1586,7 +1636,7 @@ function equipmentUI(){
  toolLabel();waterUI();lastView='';
 }
 function changeCleaner(){
- if(finished||scraping||filling)return;
+ if(blowing||finished||scraping||filling)return;
  const choices=ownedCleaners();
  if(choices.length<2)return;
  clearInput();
@@ -1596,7 +1646,7 @@ function changeCleaner(){
 }
 $('changeCleaner').onclick=changeCleaner;
 function toggleProduct(special){
- if(!(special?gear.magick:gear[ledger.cleaner])||scraping||finished||filling)return;
+ if(blowing||!(special?gear.magick:gear[ledger.cleaner])||scraping||finished||filling)return;
  releaseTrigger();setLock(false);lastHit=null;focus=true;
  magick=special&&!magick;
  soaping=!special&&!soaping;
@@ -1606,7 +1656,7 @@ function toggleProduct(special){
 $('soap').onclick=()=>toggleProduct(false);
 $('magickSwitch').onclick=()=>toggleProduct(true);
 function cycleNozzle(){
- if(!gear.nozzle||scraping||finished)return;
+ if(blowing||!gear.nozzle||scraping||finished)return;
  mode=(mode+1)%patterns.length;lastHit=null;focus=true;equipmentUI();
 }
 function toggleLock(){
@@ -1951,7 +2001,7 @@ function splash(){
 const player={x:0,z:2.7,yaw:0,pitch:-.5};
 const keys=new Set(),ray=new T.Raycaster(),direction=v();
 let started=false,finished=false,down=false,mp=false,fp=false,turning=false,focus=false,mouseRequested=false;
-let scraping=false,filling=false,tank=12,velocity=0,stride=0,usingWater=false,previous=0;
+let scraping=false,blowing=false,filling=false,tank=12,velocity=0,stride=0,motorOn=false,previous=0;
 let previousLook=-.48,drag=null,savedNote='',noteUntil=0;
 function say(msg,seconds=1.7){
  savedNote=msg;noteUntil=performance.now()/1000+seconds;
@@ -1971,14 +2021,33 @@ function aim(dx,dy){
 }
 function swapTool(){
  if(finished||filling||!gums.length)return;
- releaseTrigger();setLock(false);soaping=magick=false;focus=true;scraping=!scraping;lastHit=null;
- $('swap').classList.toggle('on',scraping);
- $('swap').firstElementChild.textContent=scraping?'Washer':'Scraper';
- $('action').textContent=scraping?'Scrape':'Spray';
+ clearInput();blowing=soaping=magick=false;focus=true;scraping=!scraping;
  equipmentUI();
 }
+const noisePaid=()=>ledger.blowerJobs.includes(id);
+function toggleBlower(){
+ if(finished||filling||!gear.blower||!debris)return;
+ // A held washer trigger must never start the blower or incur the penalty.
+ clearInput();scraping=magick=soaping=false;blowing=!blowing;
+ focus=true;equipmentUI();
+}
+$('blowerSwitch').onclick=toggleBlower;
+function runBlower(hit){
+ if(!noisePaid()){
+  readLedger();
+  if(!noisePaid()){
+   ledger.blowerJobs.push(id);
+   ledger.prestige-=25;saveLedger();
+   say('Blower noise · −0.25 prestige',2.4);
+  }
+ }
+ // A downward aim clears the ground at your feet. A forward aim moves
+ // a wide swath, stopping at a wall or another obstruction.
+ const reach=hit?(hit.target?Math.min(4.5,hit.range+1.4):hit.range):4.5;
+ if(player.pitch<.15&&flight.lift<1.5)debris.blow(player,reach);
+}
 function refill(){
- if(finished||filling||connected||(!gear.hose&&tank>=12))return;
+ if(blowing||finished||filling||connected||(!gear.hose&&tank>=12))return;
  clearInput();focus=true;
  if(gear.hose){connected=true;say('Hose connected')}
  else filling=true;
@@ -2064,7 +2133,7 @@ function reset(){
  resetWalker();receipt=null;
  Object.assign(flight,{mode:'ground',fuel:capacity(),lift:0,manual:false});fuelUI();
  Object.assign(player,site.start);
- finished=false;down=false;scraping=false;filling=false;tank=12;lastHit=null;
+ finished=false;down=false;scraping=blowing=false;debris?.reset();filling=false;tank=12;lastHit=null;
  sections?.reset();soaping=magick=false;foam?.fill(0);treatment?.fill(0);amount.fill(0);damp.fill(0);done=0;workChanged=true;specks.length=0;
  keys.clear();mp=highlight=focus=false;noteUntil=0;velocity=stride=0;
  $('action').textContent='Spray';
@@ -2079,7 +2148,7 @@ function clearInput(){
  stopWalk();releaseTrigger();aimFinger=null;
  flushProducts();
  if(locked)setLock(false);
- keys.clear();mp=highlight=turning=false;drag=null;lastHit=null;usingWater=false;frothJet.visible=stream.visible=false;sound(false,0,0);
+ keys.clear();mp=highlight=turning=false;drag=null;lastHit=null;motorOn=false;frothJet.visible=stream.visible=false;sound(false,0,0);
 }
 function showDialog(complete){
  clearInput();
@@ -2156,6 +2225,7 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();if(!e.repeat){if(shop.open)shop.close();else openShop()}return;
  }
  if(finished||modal.open||board.open||shop.open)return;
+ if(e.code==='KeyG'){e.preventDefault();if(!e.repeat)toggleBlower();return}
  if(e.code==='KeyP'){e.preventDefault();if(!e.repeat)toggleRobot();return}
  if(e.code==='KeyC'){e.preventDefault();if(!e.repeat)changeCleaner();return}
  if(e.code==='KeyT'||e.code==='KeyM'){e.preventDefault();if(!e.repeat)toggleProduct(e.code==='KeyM');return}
@@ -2181,7 +2251,7 @@ function contact(){
  cam.getWorldDirection(direction);
  ray.set(cam.position,direction);ray.far=5;
  let q=down?ray.intersectObject(slab,false)[0]||ray.intersectObjects(hits,false)[0]:ray.intersectObjects(hits,false)[0];
- if(walker?.root.visible&&!scraping){
+ if(walker?.root.visible&&!scraping&&!blowing){
   const person=ray.intersectObject(walker.body,true)[0];
   if(person&&(!q||person.distance<q.distance)){
    const normal=person.face.normal.clone().transformDirection(person.object.matrixWorld);
@@ -2207,7 +2277,8 @@ function contact(){
   range:Math.hypot(player.x-q.point.x,player.z-q.point.z,flight.lift)};
 }
 function dirtLabel(hit){
- if(!hit?.target||scraping||!focus)return site.dirt;
+ if(blowing)return site.loose;
+ if(!hit?.target||scraping||!focus)return site.loose&&!site.dirt.includes(site.loose)?site.dirt+' · '+site.loose:site.dirt;
  const p=hit.work||hit.point,x=Math.floor((p.x-xmin)*ppm),y=Math.floor((p.z-zmin)*ppm);
  if(x<0||y<0||x>=width||y>=height)return site.dirt;
  const i=y*width+x;
@@ -2220,9 +2291,11 @@ function update(dt,time){
  const hit=contact(),onWalk=hit?.target,dist=hit?.range??Infinity;
  const inRange=dist<=foamReach;
  const close=scraping?dist<=.5:dist<=fullReach()||(onWalk&&inRange&&(soaping||magick||treatedTarget(hit.work||hit.point)));
- const spray=input&&!filling&&!scraping&&(connected||tank>0)&&!outOfProduct()&&!!hit;
+ const running=blowing&&input&&!filling;
+ const spray=input&&!blowing&&!filling&&!scraping&&(connected||tank>0)&&!outOfProduct()&&!!hit;
  let lifted=0,notice='';
- if(input&&!filling){
+ if(running)runBlower(hit);
+ if(input&&!filling&&!blowing){
   if(!onWalk)notice='Aim at the '+site.surface.toLowerCase()+(gear.specs?' · Hold H for the map':' · Hold H to find dirt');
   else if(!close)notice='MOVE CLOSER';
  }
@@ -2247,14 +2320,15 @@ function update(dt,time){
   tank=clamp(tank+dt*7.5,0,12);
   if(tank>=12)filling=false;
  }
- if(spray||usingWater)sound(spray,clamp(lifted/260),0);
- usingWater=spray;
- toolPose(hit?.distance||4,spray,time);
+ if(spray||running||motorOn)sound(spray||running,clamp(lifted/260),0);
+ motorOn=spray||running;
+ toolPose(hit?.distance||4,spray||running,time);
  stream.visible=spray&&!soaping;frothJet.visible=spray&&soaping;
  if(spray)sprayFX(hit,dt,time);
  particles(dt);
  runRobot(dt,time);
- if(input)updateJob();
+ debris?.animate(dt,dirtVision());
+ if(input&&!blowing)updateJob();
  const label=dirtLabel(hit);
  if($('gum').textContent!==label)$('gum').textContent=label;
  repaint(time);overview();
@@ -2263,18 +2337,19 @@ function update(dt,time){
  if(filling)notice='Refilling backpack…';
  else if(magick&&!ledger.magickLeft)notice='Stain-Away empty · B to refill · M for water';
  else if(soaping&&!foamStock())notice=cleaners[ledger.cleaner].name+' empty · B to refill · T for water';
- else if(!connected&&!tank&&!scraping)notice=gear.hose?'Backpack empty · R to connect hose':'Backpack empty · R to refill';
+ else if(!blowing&&!connected&&!tank&&!scraping)notice=gear.hose?'Backpack empty · R to connect hose':'Backpack empty · R to refill';
  else if(!focus&&touchControls)notice=high?'Tap Jet pack · Slide the joystick up or down':'Drag to look · Hold Spray to wash';
  else if(!focus)notice=high?'F to fly · W / S to climb or descend · V to face the surface':'Walk with W A S D  ·  V to look down';
  else if(!notice&&time<noteUntil)notice=savedNote;
 
  if(highlight)notice='';
+ if(blowing&&!noisePaid())notice='Loud motor · First use costs 0.25 prestige this job';
  if(complaint>0)notice='“Watch it!”  ·  −0.25 prestige';
  if($('status').textContent!==notice)$('status').textContent=notice;
 }
 const arrival=cam.clone(false);
 function renderJob(){
- if(!large||focus||highlight||usingWater||locked||flight.mode!=='ground'){
+ if(!large||focus||highlight||motorOn||locked||flight.mode!=='ground'){
   cam.visible=true;gpu.render(scene,cam);return;
  }
  // The preview uses a separate camera. The player's feet and nozzle stay put.
@@ -2300,8 +2375,8 @@ function frame(ms){
  const dt=clamp((ms-previous)/1000,0,.06);previous=ms;
  if(!modal.open&&!board.open&&!shop.open&&!saves.open&&!finished){
   const walking=stroll(dt);
-  const active=(bot&&!bot.paused)||walking||flight.mode!=='ground'||usingTool()||stickX||stickY||keys.size||usingWater||filling||velocity>.001||workChanged||specks.length||dirtVision()!==lastVision;
-  const viewKey=[player.yaw,player.pitch,play.width,play.height,scraping,focus].join(',');
+  const active=(bot&&!bot.paused)||walking||flight.mode!=='ground'||usingTool()||stickX||stickY||keys.size||motorOn||filling||velocity>.001||workChanged||debris?.moving||specks.length||dirtVision()!==lastVision;
+  const viewKey=[player.yaw,player.pitch,play.width,play.height,scraping,blowing,focus].join(',');
   if(active||viewKey!==lastView){
    update(dt,ms/1000);renderJob();lastView=active?'':viewKey;
   }else if(savedNote&&ms/1000>=noteUntil){

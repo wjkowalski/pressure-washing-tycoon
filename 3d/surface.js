@@ -13,7 +13,7 @@ const soils=[
  ['Grime',1,'detergent'],['Grit',.85],['Dust',.7],['Muddy prints',2,'detergent'],
  ['Mud',3,'detergent'],['Clay',4,'detergent'],['Food',3.5,'detergent'],['Fruit',4,'detergent'],
  ['Rubber',9,'degreaser'],['Oil',12,'degreaser'],['Grease',11,'degreaser'],['Soot',6,'degreaser'],
- ['Moss',6,'mossRemover'],['Algae',5,'mossRemover'],['Leaves',1.5,'detergent'],
+ ['Moss',6,'mossRemover'],['Algae',5,'mossRemover'],
  ['Salt',3,'scaleRemover'],['Scale',8,'scaleRemover'],['Rust',10,'scaleRemover']
 ].map(([name,effort,best])=>({name,effort,code:cleaners[best]?.code,hint:name+' · '+(cleaners[best]?.name||'Water')}));
 export const stainHint=mark=>soils[mark].hint;
@@ -193,14 +193,6 @@ export function drawDirt(job,output,ppm){
     ctx.globalAlpha=.26+rnd()*.6;
     dot((rnd()-.5)*63,(rnd()-.5)*(id===2?13:23),rnd()*4+.3,rnd()*3+.4);
    }
-  });
- }
- if(id===5||/leaves/i.test(dirt)){
-  begin('Leaves');
-  scatter(3.5,i=>{
-   ctx.rotate(rnd()*6.28);ctx.fillStyle=['#aa5c20','#d09a36','#672e15','#868032'][i%4];
-   ctx.globalAlpha=.86;ctx.beginPath();ctx.moveTo(-13,0);ctx.quadraticCurveTo(0,-11,13,0);ctx.quadraticCurveTo(1,12,-13,0);ctx.fill();
-   ctx.fillStyle='#4a3216';ctx.fillRect(-16,-.45,26,1);
   });
  }
  if(id===9||type==='berry'||type==='food'||/cola|soda|fruit/i.test(dirt)){

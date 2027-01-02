@@ -228,6 +228,12 @@ aside{gap:clamp(8px,1.65vh,22px)}
 #trigger>*{pointer-events:none}
 #trigger svg{width:35%;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
 #trigger[data-mode="Foam"]{--rim:var(--foam)}
+#trigger[data-mode="Blow"]{--rim:#ffd396}
+#blowerSwitch.on{color:var(--gold)}
+#blowerWarning{color:#ffc182}
+#lower #tool[data-fluid="AIR"]{color:#251909;background:#ffcd80;text-shadow:none}
+#trigger[data-mode="Blow"] #dropMark,#windMark{display:none}
+#trigger[data-mode="Blow"] #windMark{display:block}
 #trigger[data-mode="Scrape"]{--rim:var(--gold)}
 #trigger[data-mode="Stop"]{--rim:#ffb690}
 #trigger.active{background:var(--rim);color:#10231d}
@@ -250,6 +256,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <div class="group"><small>Tools</small>
 <div class="line"><span id="action">Spray</span><kbd>Click / Space</kbd></div>
 <button id="swap"><span>Scraper</span><kbd>E</kbd></button>
+<button id="blowerSwitch" aria-pressed="false" hidden><span>Leaf Blower</span><kbd>G</kbd></button>
 <button id="soap" aria-pressed="false" hidden><span>Detergent</span><kbd>T</kbd></button>
 <button id="changeCleaner" hidden><span>Change foam</span><kbd>C</kbd></button>
 <button id="magickSwitch" aria-pressed="false" hidden><span>Stain-Away</span><kbd>M</kbd></button>
@@ -287,6 +294,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <i id="center" hidden></i>
 <button id="trigger" type="button" aria-label="Hold to spray">
 <svg viewBox="0 0 32 32" aria-hidden="true">
+<path id="windMark" d="M3 12h14a4 4 0 1 0-4-4M3 17h22a4 4 0 1 0-4-4M6 22h11a3 3 0 1 1-3 3"/>
 <g id="dropMark"><path d="M16 2C13 8 6 14 6 20a10 10 0 0 0 20 0C26 14 19 8 16 2Z"/><path d="M10 20q.5 4 5 5"/></g>
 <path id="bladeMark" d="M5 3h22l-2 10-6 3v11a3 3 0 0 1-6 0V16l-6-3ZM6 8h20"/>
 <rect id="stopMark" x="6" y="6" width="20" height="20" rx="3"/>
@@ -294,7 +302,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 </button>
 <div id="status" role="status">Preparing the street…</div>
 <div id="lower"><span id="tool">Round nozzle</span><span id="gum">5 pieces of gum</span></div>
-<div id="version">Version 0.1.0</div>
+<div id="version">Version 0.1.1</div>
 </main>
 <dialog id="saves" aria-labelledby="savesTitle">
 <small>Pressure Washing Tycoon · 3D</small><h2 id="savesTitle">Save / Load</h2>
@@ -313,6 +321,7 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="M3 12h6l5-4h11q4 0 4 4v3H8l-5-1ZM23 15l4 11h-6l-4-11m-6 0 2 5h5M3 10v6"/></svg></div><div><h3>Power sprayer <span id="sprayerLevel"></span></h3><p id="sprayerInfo"></p></div><button id="sprayer" data-part="sprayer"></button></article>
 <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="m14 11 5 1 5 5v5l-3 3h-5l-5-5-1-5ZM17 11l-5-5-6 6 5 5m9 7 4 4 4-4-4-4M9 3 8 1M3 9 1 8M5 5 2 2"/></svg></div><div><h3>Adjustable nozzle <span id="nozzleLevel"></span></h3><p id="nozzleInfo"></p></div><button id="nozzle" data-part="nozzle"></button></article>
 <article><div class="drawing"><svg viewBox="0 0 32 32"><path d="M29 24H14a11 11 0 1 1 11-11c0 4-4 7-8 7h-3a7 7 0 1 1 7-7c0 2-2 3-4 3h-3a3 3 0 1 1 3-3m8 8v6h5v-6z"/></svg></div><div><h3>Garden hose <span id="hoseLevel"></span></h3><p id="hoseInfo"></p></div><button id="hose" data-part="hose"></button></article>
+ <article><div class="drawing"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 13V8h10l3 4M16 15l11 5 3 4-16-3M2 16a7 7 0 1 0 14 0 7 7 0 1 0-14 0ZM6 16h6m-3-3v6"/></svg></div><div><h3>Leaf Blower <span id="blowerLevel"></span></h3><p>G to equip. Quickly clears leaves and light trash. <b id="blowerWarning">Noise costs 0.25 prestige on first use per job.</b></p></div><button id="blower" disabled></button></article>
  <small id="foams">Cleaning products</small>
  <p id="productLock" hidden>Unlock after your first paid job.</p>
  <p id="foamInfo">Press T for foam or water. C changes bottles. Rinse within 3 m. Each bottle lasts 30 seconds. Refilling doubles that product’s next refill price.</p>
@@ -339,6 +348,6 @@ aside{gap:clamp(8px,1.65vh,22px)}
 <dialog id="modal"><small id="siteName">Ortiz Bodega</small><h2></h2><p></p><div id="receipt" hidden><div class="line">Invoice<b id="charge"></b></div><div class="line">Payment<b id="paid"></b></div><div class="line">Prestige change<b id="change"></b></div><div id="summary"></div></div><button id="confirm"></button><button id="receiptStore" data-store hidden>Store</button><button id="receiptSaves" data-saves hidden>Save / Load</button><button id="again" hidden>Wash again</button><button id="list" hidden>Job board</button><button id="cancel" style="margin-top:10px;background:transparent;color:white">Keep washing</button></dialog>
 <audio id="soundtrack" src="./rinse-and-relax.mp3" preload="none" loop></audio>
 <!-- Keep this release tag in sync with the local module imports when publishing. -->
-<script type="module" src="./game.js?v=0.1.0"></script>
+<script type="module" src="./game.js?v=0.1.1"></script>
 </body>
 </html>
